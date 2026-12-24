@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { api } from '#lib/api.ts';
+	import { aufbereiten } from '#lib/bild.ts';
 	import type { Ansicht } from '#lib/constants.ts';
 	import { adresse } from '#lib/kritzeln/ansichten.ts';
 	import type { Auftrag, Lage, Tabellenbefehl } from '#lib/kritzeln/befehle.ts';
-	import type { Dialogart } from '#lib/kritzeln/dialog.ts';
+	import { verweisZu, type Dialogart } from '#lib/kritzeln/dialog.ts';
 	import Editor from './Editor.svelte';
 	import Einfuegen from './Einfuegen.svelte';
 	import Kritzeln from './Kritzeln.svelte';
@@ -127,17 +129,41 @@
 		(aktiv === 'text' ? editor : kritzeln).fuehreAus(a);
 	}
 
+	/* Bilder: auswählen, hineinziehen oder einfügen. Sie landen im Notiz-Repo, im Text steht der Verweis. */
+	let auswahlfeld: HTMLInputElement;
+	let laedt = $state(0);
+	let bildfehler = $state<string | null>(null);
+
+	async function hochladen(dateien: File[]) {
+		const notiz = pfad;
+		const seite = aktiv === 'text' ? editor : kritzeln;
+		bildfehler = null;
+		laedt += dateien.length;
+		for (const datei of dateien) {
+			try {
+				if (!datei.type.startsWith('image/')) throw new Error(`„${datei.name}“ ist kein Bild.`);
+				const { pfad: bild } = await api.bildHochladen(await aufbereiten(datei));
+				if (notiz !== pfad) throw new Error(`Du hast die Notiz gewechselt. Das Bild liegt unter „${bild}“, ist aber nirgends eingefügt.`);
+				seite.fuehreAus({ art: 'bild', ziel: verweisZu(notiz, bild), text: seite === kritzeln ? (lage?.bild?.text ?? '') : '' });
+			} catch (e) {
+				bildfehler = (e as Error).message;
+			} finally {
+				laedt--;
+			}
+		}
+	}
+
 	function dialog(art: Dialogart) {
 		const l = aktiv === 'text' ? null : lage;
 		const auswahl = l ? l.auswahl : editor.auswahl();
 		if (art === 'verweis') einfuegen.oeffnen({ art, neu: !l?.verweis, ziel: l?.verweis?.ziel, text: l?.verweis?.text ?? auswahl });
-		else if (art === 'bild') einfuegen.oeffnen({ art, neu: !l?.bild, ...(l?.bild ?? { text: auswahl }) });
+		else if (art === 'bild') auswahlfeld.click();
 		else if (l?.quelle?.was === art) einfuegen.oeffnen({ art, neu: false, quelle: l.quelle.quelle, gross: l.quelle.gross });
 		else einfuegen.oeffnen({ art, neu: true, quelle: auswahl || undefined });
 	}
 
 	function bearbeiten() {
-		if (lage?.bild) dialog('bild');
+		if (lage?.bild) einfuegen.oeffnen({ art: 'bild', neu: false, ...lage.bild });
 		else if (lage?.quelle) dialog(lage.quelle.was);
 	}
 
@@ -163,6 +189,7 @@
 				{beiSpeichern}
 				beiScroll={(z) => gerollt('text', z)}
 				beiFokus={() => (zuletzt = 'text')}
+				beiBildern={hochladen}
 			/>
 		</section>
 		<section class="rechts" aria-label="Kritzeln" {@attach bedient('kritzeln')}>
@@ -176,6 +203,7 @@
 				beiVerweis={() => dialog('verweis')}
 				beiBearbeiten={bearbeiten}
 				beiOeffnen={oeffne}
+				beiBildern={hochladen}
 				beiScroll={(z) => gerollt('kritzeln', z)}
 				beiFokus={() => {
 					nachziehen();
@@ -184,6 +212,24 @@
 			/>
 		</section>
 	</div>
+	<input
+		type="file"
+		accept="image/*"
+		multiple
+		hidden
+		bind:this={auswahlfeld}
+		onchange={() => {
+			void hochladen([...(auswahlfeld.files ?? [])]);
+			auswahlfeld.value = '';
+		}}
+	/>
+	{#if laedt}<div class="kontext" role="status">{laedt === 1 ? 'Das Bild wird' : `${laedt} Bilder werden`} hochgeladen …</div>{/if}
+	{#if bildfehler}
+		<div class="kontext" role="alert">
+			<span class="fehler">{bildfehler}</span>
+			<button type="button" onclick={() => (bildfehler = null)}>Schließen</button>
+		</div>
+	{/if}
 	<!-- Unten, damit der Text beim Betreten einer Tabelle nicht springt -->
 	{#if aktiv !== 'text' && lage && (lage.tabelle || lage.verweis || lage.quelle || lage.bild || lage.sprache !== null)}
 		<div class="kontext" role="toolbar" aria-label="Werkzeuge zur Auswahl">
@@ -194,7 +240,8 @@
 				<button type="button" onclick={() => auftrag({ art: 'verweisWeg' })}>Link entfernen</button>
 			{/if}
 			{#if lage.quelle || lage.bild}
-				<button type="button" onclick={bearbeiten}>{lage.bild ? 'Bild' : lage.quelle!.was === 'formel' ? 'Formel' : lage.quelle!.was === 'diagramm' ? 'Diagramm' : 'Quelltext'} bearbeiten</button>
+				{#if lage.bild}<button type="button" onclick={() => dialog('bild')}>Austauschen</button>{/if}
+				<button type="button" onclick={bearbeiten}>{lage.bild ? 'Beschreibung' : lage.quelle!.was === 'formel' ? 'Formel' : lage.quelle!.was === 'diagramm' ? 'Diagramm' : 'Quelltext'} bearbeiten</button>
 			{/if}
 			{#if lage.sprache !== null}
 				<label>Sprache <input value={lage.sprache} placeholder="z. B. python" autocomplete="off" onchange={(e) => auftrag({ art: 'sprache', wert: e.currentTarget.value })} /></label>

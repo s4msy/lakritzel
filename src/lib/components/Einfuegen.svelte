@@ -63,13 +63,16 @@
 <dialog bind:this={dialog} onclose={() => ergebnis || beiSchluss(null)} aria-labelledby="einfuegetitel">
 	<form onsubmit={fertig}>
 		<h2 id="einfuegetitel">{TITEL[start.art]} {start.neu ? 'einfügen' : 'ändern'}</h2>
-		{#if start.art === 'verweis' || start.art === 'bild'}
-			<label for="e-ziel">{start.art === 'bild' ? 'Adresse des Bildes, im Netz oder im Notiz-Repo' : 'Adresse oder andere Notiz'}</label>
-			<input id="e-ziel" bind:value={ziel} required autocomplete="off" list={start.art === 'verweis' ? 'e-notizen' : undefined} placeholder={start.art === 'bild' ? 'bilder/foto.jpg' : 'https://…'} />
+		{#if start.art === 'bild'}
+			<label for="e-text">Beschreibung, im PDF steht sie unter dem Bild</label>
+			<input id="e-text" bind:value={text} autocomplete="off" />
+		{:else if start.art === 'verweis'}
+			<label for="e-ziel">Adresse oder andere Notiz</label>
+			<input id="e-ziel" bind:value={ziel} required autocomplete="off" list="e-notizen" placeholder="https://…" />
 			<datalist id="e-notizen">
 				{#each notizen as n (n)}{#if n !== pfad}<option value={verweisZu(pfad, n)}></option>{/if}{/each}
 			</datalist>
-			<label for="e-text">{start.art === 'bild' ? 'Beschreibung' : 'Angezeigter Text'}</label>
+			<label for="e-text">Angezeigter Text</label>
 			<input id="e-text" bind:value={text} autocomplete="off" />
 		{:else if start.art === 'tabelle'}
 			<div class="zahlen">

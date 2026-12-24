@@ -66,6 +66,8 @@ fontsize: 12pt
 
 In „Beides“ rollen beide Seiten gemeinsam, egal auf welcher du scrollst. Die Werkzeugleiste wirkt dort, wo zuletzt geschrieben wurde. In Tabellen, Links, Formeln und Codeblöcken erscheinen unten passende Werkzeuge. Links öffnen sich mit Strg+Klick. Wer Markdown kennt, tippt es im Kritzeln einfach: `# `, `- `, `[ ] `, `**fett**` und `$x^2$` werden sofort umgesetzt.
 
+Bilder kommen über den Bild-Knopf, per Ziehen oder mit Strg+V in die Notiz. Sie landen im Ordner `images` des Notiz-Repos, der mit dem ersten Bild entsteht. Damit sie auch ins PDF kommen, wird alles zu PNG oder JPG, animierte GIFs werden also zum Standbild. Fotos werden auf 2560 Pixel verkleinert und verlieren Aufnahmedaten wie den Standort. Löschst du ein Bild aus der Notiz, bleibt die Datei im Repo liegen.
+
 Die Datei bleibt, wie sie ist: Nur bearbeitete Blöcke (Absatz, Liste, Tabelle) werden neu geschrieben, alles andere behält seinen Wortlaut. Was Kritzeln nicht darstellen kann, etwa LaTeX-Umgebungen, bleibt als Quelltext-Block erhalten.
 
 ## Vorlagen für das PDF
@@ -119,8 +121,7 @@ Folien aus HedgeDoc laufen weiter:
 ## Grenzen dieser Version
 
 - Mermaid-Diagramme erscheinen beim Kritzeln, im PDF steht ihr Quelltext.
-- SVG-, WebP- und Netz-Bilder kommen nicht ins PDF. PNG, JPG und PDF funktionieren.
-- Bilder lassen sich noch nicht hochladen, nur aus dem Repo einbinden.
+- Bilder, die nur verlinkt sind (`https://…`), kommen nicht ins PDF. Selbst ins Repo gelegte SVG- und WebP-Dateien ebenso wenig.
 - Tabellen: keine verbundenen Zellen und keine Absätze in Zellen, das kennt Markdown nicht. Ebenso fehlen Schriftart, Schriftgröße, Farbe und Unterstreichen.
 - Der Kopfbereich (`title`, `author` …) lässt sich nur in der Ansicht „Markdown“ ändern.
 - Keine Offline-Bearbeitung, kein PMD-Export.

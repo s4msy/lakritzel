@@ -48,6 +48,11 @@ export const api = {
 		return ruf<{ id: string }>('/api/templates', 'POST', daten);
 	},
 	vorlageEntfernen: (id: string) => ruf<object>(`/api/templates/${id}`, 'DELETE'),
+	bildHochladen: (bild: File) => {
+		const daten = new FormData();
+		daten.set('bild', bild);
+		return ruf<{ pfad: string }>('/api/images', 'POST', daten);
+	},
 	exportStatus: (pfad: string) => ruf<ExportStatus>(`/api/export/${alsUrl(pfad)}`),
 	exportUrl: (pfad: string, format: 'pdf' | 'tex') => `/api/export/${alsUrl(pfad)}?format=${format}`,
 	exportBauen: (pfad: string, format: 'pdf' | 'tex') => ruf<void>(`/api/export/${alsUrl(pfad)}?format=${format}`)

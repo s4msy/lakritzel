@@ -8,18 +8,21 @@
 	import { basicSetup } from 'codemirror';
 	import { redo, undo } from '@codemirror/commands';
 	import { onMount } from 'svelte';
+	import { bilderAus } from '#lib/bild.ts';
 	import type { Auftrag } from '#lib/kritzeln/befehle.ts';
 
 	let {
 		beiAenderung,
 		beiSpeichern,
 		beiScroll,
-		beiFokus
+		beiFokus,
+		beiBildern
 	}: {
 		beiAenderung: (text: string) => void;
 		beiSpeichern: () => void;
 		beiScroll: (zeile: number) => void;
 		beiFokus: () => void;
+		beiBildern: (bilder: File[]) => void;
 	} = $props();
 
 	let halter: HTMLDivElement;
@@ -77,6 +80,19 @@
 		}),
 		EditorView.domEventHandlers({
 			focus: () => beiFokus(),
+			paste: (e) => {
+				const bilder = bilderAus(e.clipboardData);
+				if (bilder.length) beiBildern(bilder);
+				return bilder.length > 0;
+			},
+			drop: (e, v) => {
+				const bilder = bilderAus(e.dataTransfer);
+				if (!bilder.length) return false;
+				e.preventDefault();
+				v.dispatch({ selection: { anchor: v.posAtCoords({ x: e.clientX, y: e.clientY }, false) } });
+				beiBildern(bilder);
+				return true;
+			},
 			scroll: (_, v) => {
 				if (!v.scrollDOM.offsetParent) return;
 				const hoehe = v.scrollDOM.getBoundingClientRect().top - v.documentTop;

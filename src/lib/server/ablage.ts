@@ -3,7 +3,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { access, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { SpeicherErgebnis, SyncStatus } from '#lib/typen.ts';
-import { innerhalb, pruefeNotizPfad, pruefePfad } from './pfade.ts';
+import { BILDORDNER } from '#lib/constants.ts';
+import { bildname, innerhalb, pruefeNotizPfad, PfadFehler, pruefePfad } from './pfade.ts';
 import { schloss } from './schloss.ts';
 
 export interface AblageOptionen {
@@ -20,6 +21,9 @@ export class NichtGefunden extends Error {}
 export class Belegt extends Error {}
 
 export const hash = (inhalt: string | Buffer) => createHash('sha256').update(inhalt).digest('hex');
+
+/** Weg von einer Notiz zum Bildordner */
+const zumBildordner = (notiz: string) => `${'../'.repeat(notiz.split('/').length - 1)}${BILDORDNER}/`;
 
 const existiert = (p: string) => access(p).then(() => true, () => false);
 
@@ -131,6 +135,27 @@ export class Ablage {
 		}
 	}
 
+	/** Legt ein Bild ab und liefert seinen Pfad. Dasselbe Bild unter demselben Namen gibt es nur einmal. */
+	bildAblegen(original: string, daten: Buffer): Promise<string> {
+		const png = daten.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'));
+		const jpg = daten.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'));
+		if (!png && !jpg) throw new PfadFehler('Nur PNG und JPG lassen sich ablegen');
+		const name = bildname(original);
+		return this.#dateien(async () => {
+			for (let n = 1; ; n++) {
+				const rel = `${BILDORDNER}/${name}${n > 1 ? `-${n}` : ''}.${png ? 'png' : 'jpg'}`;
+				const da = await readFile(await innerhalb(this.ordner, rel)).catch((e) => {
+					if (e.code === 'ENOENT') return null;
+					throw e;
+				});
+				if (da?.equals(daten)) return rel;
+				if (da) continue;
+				await this.#schreiben(rel, daten);
+				return rel;
+			}
+		});
+	}
+
 	async #konfliktName(rel: string): Promise<string> {
 		const { dir, name, ext } = path.posix.parse(rel);
 		const zeit = new Date().toISOString().slice(0, 16).replace('T', '-').replace(':', '');
@@ -173,6 +198,13 @@ export class Ablage {
 			if (await existiert(ziel)) throw new Belegt('Unter diesem Namen gibt es schon eine Notiz');
 			await mkdir(path.dirname(ziel), { recursive: true });
 			await rename(quelle, ziel);
+			// In einem anderen Ordner führt der Weg zu den Bildern anders entlang.
+			const [alt, neu] = [zumBildordner(von), zumBildordner(nach)];
+			if (alt !== neu) {
+				const inhalt = await readFile(ziel, 'utf8');
+				const angepasst = inhalt.replaceAll(`](${alt}`, `](${neu}`).replaceAll(`](<${alt}`, `](<${neu}`);
+				if (angepasst !== inhalt) await this.#schreiben(pruefeNotizPfad(nach), angepasst);
+			}
 			this.#vergissKonflikt(von);
 		});
 	}
@@ -206,7 +238,7 @@ export class Ablage {
 		await this.#git(['add', '-A']);
 		const namen = (await this.#git(['diff', '--cached', '--name-only', '-z'])).toString().split('\0').filter(Boolean);
 		if (!namen.length) return;
-		const betreff = namen.length === 1 ? `Notiz: ${namen[0]}` : `${namen.length} Notizen geändert`;
+		const betreff = namen.length === 1 ? `${namen[0].startsWith(`${BILDORDNER}/`) ? 'Bild' : 'Notiz'}: ${namen[0]}` : `${namen.length} Dateien geändert`;
 		await this.#git(['commit', '-q', '-m', betreff]);
 	}
 

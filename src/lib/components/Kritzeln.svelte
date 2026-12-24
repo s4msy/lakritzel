@@ -15,7 +15,8 @@
 		beiBearbeiten,
 		beiOeffnen,
 		beiFokus,
-		beiScroll
+		beiScroll,
+		beiBildern
 	}: {
 		pfad: string;
 		dunkel: boolean;
@@ -27,6 +28,7 @@
 		beiOeffnen: (ziel: { url: string; notiz: boolean }) => void;
 		beiFokus: () => void;
 		beiScroll: (zeile: number) => void;
+		beiBildern: (bilder: File[]) => void;
 	} = $props();
 
 	let halter: HTMLDivElement;
@@ -46,7 +48,8 @@
 				beiVerweis: () => beiVerweis(),
 				beiBearbeiten: () => beiBearbeiten(),
 				beiOeffnen: (z) => beiOeffnen(z),
-				beiFokus: () => beiFokus()
+				beiFokus: () => beiFokus(),
+				beiBildern: (b) => beiBildern(b)
 			}
 		);
 		return () => blatt?.view.destroy();

@@ -333,6 +333,14 @@
 					const r = await api.umbenennen(alt, ziel);
 					pfad = r.pfad;
 					pdf = null;
+					// Beim Umzug in einen anderen Ordner passt der Server die Wege zu den Bildern an.
+					const n = await api.lesen(r.pfad);
+					if (n.hash !== basis) {
+						basis = n.hash;
+						text = gespeichert = n.inhalt;
+						await tick();
+						flaeche?.aktualisieren(n.inhalt);
+					}
 					sync = await api.status();
 					liste = await api.liste();
 					await goto(adresse(r.pfad), { replace: true });

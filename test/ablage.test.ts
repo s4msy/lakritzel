@@ -139,3 +139,24 @@ test('Das Token geht als Basic-Auth an den Server und bleibt nicht auf der Platt
 	expect(Buffer.from(auth.replace('Basic ', ''), 'base64').toString()).toBe('martin:geheimes-token');
 	expect(readFileSync(path.join(a.ordner, '.git/config'), 'utf8')).not.toContain('geheimes-token');
 });
+
+test('Bilder landen in images, doppelte nur einmal, und ziehen beim Umbenennen mit', async () => {
+	const a = await neu('a');
+	const png = (s: string) => Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from(s)]);
+	expect(await a.bildAblegen('Größe & Maß.PNG', png('1'))).toBe('images/Groesse-Mass.png');
+	expect(await a.bildAblegen('Größe & Maß.PNG', png('1'))).toBe('images/Groesse-Mass.png');
+	expect(await a.bildAblegen('Größe & Maß.PNG', png('2'))).toBe('images/Groesse-Mass-2.png');
+	expect(await a.bildAblegen('../../.git/x.svg', Buffer.from('ffd8ffe0', 'hex'))).toMatch(/^images\/[\w-]+\.jpg$/);
+	expect(await a.bildAblegen('image.png', png('3'))).toMatch(/^images\/bild-\d{4}-\d\d-\d\d\.png$/);
+	expect(() => a.bildAblegen('x.png', Buffer.from('<svg onload="x">'))).toThrow();
+
+	await a.speichern('n.md', '![](images/a.png) und images/ im Text', null);
+	await a.umbenennen('n.md', 'tief/er/n.md');
+	expect((await a.lesen('tief/er/n.md')).inhalt).toBe('![](../../images/a.png) und images/ im Text');
+	await a.umbenennen('tief/er/n.md', 'n.md');
+	expect((await a.lesen('n.md')).inhalt).toBe('![](images/a.png) und images/ im Text');
+	await a.abgleichen();
+	const b = await neu('b');
+	await b.abgleichen();
+	expect(await b.datei('images/Groesse-Mass.png')).toContain('images');
+});

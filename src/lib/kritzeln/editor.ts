@@ -6,9 +6,10 @@ import { InputRule, inputRules, textblockTypeInputRule, undoInputRule, wrappingI
 import { keymap } from 'prosemirror-keymap';
 import { Fragment, Slice, type MarkType, type Node } from 'prosemirror-model';
 import { liftListItem, sinkListItem, splitListItem } from 'prosemirror-schema-list';
-import { EditorState, Plugin, TextSelection, type Command } from 'prosemirror-state';
+import { EditorState, Plugin, Selection, TextSelection, type Command } from 'prosemirror-state';
 import { goToNextCell, tableEditing } from 'prosemirror-tables';
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
+import { bilderAus } from '#lib/bild.ts';
 import { adresse, ansichten, type Umstand } from './ansichten.ts';
 import { befehl, zelleDarunter } from './befehle.ts';
 import { lesen } from './lesen.ts';
@@ -162,6 +163,7 @@ export interface Rueckrufe {
 	beiBearbeiten: () => void;
 	beiOeffnen: (ziel: { url: string; notiz: boolean }) => void;
 	beiFokus: () => void;
+	beiBildern: (bilder: File[]) => void;
 }
 
 export class Kritzelblatt {
@@ -204,6 +206,20 @@ export class Kritzelblatt {
 			handleDoubleClickOn: (_, __, node, ___, ____, direkt) => {
 				if (!direkt || !['formel', 'quellblock', 'bild', 'befehl', 'fussnote'].includes(node.type.name)) return false;
 				r.beiBearbeiten();
+				return true;
+			},
+			handlePaste: (_, e) => {
+				const bilder = bilderAus(e.clipboardData);
+				if (bilder.length) r.beiBildern(bilder);
+				return bilder.length > 0;
+			},
+			handleDrop: (view, e, _, eigenes) => {
+				// Auch andere Dateien abfangen, sonst verlässt der Browser die Seite und öffnet sie.
+				if (eigenes || !e.dataTransfer?.files.length) return false;
+				e.preventDefault();
+				const pos = view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos;
+				if (pos !== undefined) view.dispatch(view.state.tr.setSelection(Selection.near(view.state.doc.resolve(pos))));
+				r.beiBildern([...e.dataTransfer.files]);
 				return true;
 			},
 			transformPastedHTML: zellenGlaetten,
