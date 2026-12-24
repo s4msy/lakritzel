@@ -1,0 +1,51 @@
+{
+  "name": "notizen",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  },
+  "engines": {
+    "node": ">=22.17"
+  },
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "start": "node build",
+    "sync": "svelte-kit sync",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/language-data": "^6.5.2",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.4",
+    "@lezer/highlight": "^1.2.5",
+    "@sveltejs/adapter-node": "^6.0.8",
+    "@sveltejs/kit": "^3.7.0",
+    "@sveltejs/ts-content-mapper": "^0.2.2",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@types/markdown-it-footnote": "^3.0.4",
+    "@types/node": "^26.6.12",
+    "codemirror": "^6.0.2",
+    "katex": "^0.19.1",
+    "markdown-it": "^15.2.1",
+    "markdown-it-footnote": "^4.1.0",
+    "mermaid": "^13.0.0",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-mono": "^5.3.1",
+    "@fontsource/atkinson-hyperlegible": "^5.3.1",
+    "bcryptjs": "^3.0.3",
+    "jose": "^6.3.1"
+  }
+}
