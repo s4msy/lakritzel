@@ -1,4 +1,4 @@
-# Notizen
+# Lakritzel
 
 Markdown-Editor im Browser. Jede Notiz ist eine normale `.md`-Datei in einem Git-Repo, dazu liegt immer ein LaTeX-PDF bereit. Ohne Datenbank.
 
@@ -8,7 +8,10 @@ SvelteKit 3 · Svelte 5 · Node 26 · Pandoc · LuaLaTeX · Docker Compose
 
 1. In Forgejo ein (leeres oder vorhandenes) Repo für die Notizen anlegen und ein Token mit Schreibrecht auf Repositories erzeugen.
 2. `cp .env.example .env` und ausfüllen.
-   - Passwort-Hash: `python3 -c "import bcrypt,getpass; print(bcrypt.hashpw(getpass.getpass().encode(), bcrypt.gensalt(12)).decode())"`, in **einfache Anführungszeichen** setzen, sonst deutet Compose die `$`-Zeichen.
+   - Passwort-Hash: mit dem Befehl unten erzeugen und in **einfache Anführungszeichen** setzen, sonst deutet Compose die `$`-Zeichen.
+     ```bash
+     docker run --rm -it python:3-slim sh -c 'pip install -q bcrypt && python -c "import bcrypt,getpass; print(bcrypt.hashpw(getpass.getpass().encode(), bcrypt.gensalt(12)).decode())"'
+     ```
    - `SESSION_SECRET`: `openssl rand -hex 32`
    - `ORIGIN`: genau die öffentliche Adresse, sonst schlägt die Anmeldung fehl.
 3. `docker compose up -d --build`. Durch TeX Live dauert der erste Build einige Minuten.
@@ -16,12 +19,28 @@ SvelteKit 3 · Svelte 5 · Node 26 · Pandoc · LuaLaTeX · Docker Compose
 
 Update: `git pull && docker compose up -d --build`
 
+### Umstieg von 0.1.0 („Notizen“)
+
+Container und Volume heißen jetzt anders. Die `.env` bleibt, wie sie ist. Die Reihenfolge ist wichtig, alles im bisherigen Projektordner und in derselben Shell:
+
+```bash
+ALT=$(docker inspect notizen --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}')
+echo "$ALT"                               # muss einen Namen zeigen, z. B. notizen_daten
+docker compose down                       # ohne -v!
+# jetzt den Patch in diesen Ordner entpacken
+docker compose create --build
+docker run --rm -v "$ALT":/alt:ro -v lakritzel_daten:/neu alpine cp -a /alt/. /neu/
+docker compose up -d
+```
+
+Das alte Volume bleibt als Sicherung liegen, bis du es mit `docker volume rm` löschst.
+
 ## So arbeitet die App
 
 - **Speichern:** 1,2 Sekunden nach dem Tippen auf die Platte. Etwa 20 Sekunden später, mit Strg+S sofort, folgen Commit und Push. Andere Geräte werden alle `SYNC_MINUTES` abgeholt und beim Zurückkehren in den Tab.
 - **Konflikte:** Git führt zusammen, was zusammenpasst. Sonst bleibt die Serverfassung unter dem Namen, die eigene liegt als `Name.konflikt-DATUM.md` daneben. Überschrieben wird nichts.
 - **PDF und TeX:** entstehen im Hintergrund nach dem Speichern. „PDF ✓“ heißt: aktuell.
-- **Daten:** Volume `daten`, darin `notizen/` (Git-Arbeitskopie) und `export/` (jederzeit neu erzeugbar).
+- **Daten:** Volume `lakritzel_daten`, darin `notizen/` (Git-Arbeitskopie) und `export/` (jederzeit neu erzeugbar).
 
 Eine einzelne `# Überschrift` ganz oben wird zum Dokumenttitel. Alles Weitere regelt der Kopfbereich der Notiz, zum Beispiel:
 

@@ -33,8 +33,8 @@ export const variables = defineEnvVars({
 	GIT_BRANCH: text('main'),
 	GIT_USERNAME: text(''),
 	GIT_TOKEN: text(''),
-	GIT_AUTHOR_NAME: text('Notizen'),
-	GIT_AUTHOR_EMAIL: text('notizen@localhost'),
+	GIT_AUTHOR_NAME: text('Lakritzel'),
+	GIT_AUTHOR_EMAIL: text('lakritzel@localhost'),
 	SYNC_MINUTES: {
 		description: 'Abstand des automatischen Abgleichs in Minuten',
 		schema: (v) => {

@@ -4,10 +4,10 @@
 	let { form }: { form: ActionData } = $props();
 </script>
 
-<svelte:head><title>Anmelden · Notizen</title></svelte:head>
+<svelte:head><title>Anmelden · Lakritzel</title></svelte:head>
 
 <main>
-	<h1>Notizen</h1>
+	<h1>Lakritzel</h1>
 	<form method="POST">
 		<label for="passwort">Passwort</label>
 		<!-- svelte-ignore a11y_autofocus -->

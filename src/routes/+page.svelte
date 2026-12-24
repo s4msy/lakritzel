@@ -326,7 +326,7 @@
 	}
 </script>
 
-<svelte:head><title>{pfad ? `${name(pfad)} · Notizen` : 'Notizen'}</title></svelte:head>
+<svelte:head><title>{pfad ? `${name(pfad)} · Lakritzel` : 'Lakritzel'}</title></svelte:head>
 
 <div class={['app', { leiste }]}>
 	<nav aria-label="Notizen">
@@ -350,7 +350,16 @@
 			<button class="sync" onclick={abgleichen} disabled={sync?.zustand === 'laeuft'} title="Jetzt abgleichen">
 				<span class="punkt {sync?.zustand}"></span>{syncText || 'Abgleichen'}
 			</button>
-			<button onclick={farbwechsel}>{dunkel ? 'Hell' : 'Dunkel'}</button>
+			<button class="farbe" onclick={farbwechsel} aria-label={dunkel ? 'Zu hellem Design wechseln' : 'Zu dunklem Design wechseln'} title={dunkel ? 'Dunkles Design ist an' : 'Helles Design ist an'}>
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					{#if dunkel}
+						<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z" />
+					{:else}
+						<circle cx="12" cy="12" r="4.2" />
+						<path d="M12 2v2.2M12 19.8V22M2 12h2.2M19.8 12H22M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6" />
+					{/if}
+				</svg>
+			</button>
 			<form method="POST" action="/logout"><button>Abmelden</button></form>
 		</div>
 	</nav>
@@ -415,6 +424,7 @@
 			</div>
 		{:else}
 			<div class="start">
+				<h1>Lakritzel</h1>
 				<p>Wähle links eine Notiz oder leg eine neue an.</p>
 				<button class="haupt" onclick={() => dialogOeffnen('neu')}>Neue Notiz</button>
 			</div>
@@ -474,6 +484,12 @@
 	.sync {
 		flex: 1 0 100%;
 		text-align: left;
+	}
+	.farbe {
+		display: inline-grid;
+		place-items: center;
+		width: 2.5rem;
+		padding: 0;
 	}
 	.punkt {
 		display: inline-block;
@@ -623,6 +639,10 @@
 		margin: auto;
 		padding: var(--space-4);
 		text-align: center;
+	}
+	.start h1 {
+		font-size: 2.2rem;
+		color: var(--color-primary);
 	}
 	dialog {
 		width: min(26rem, calc(100vw - 2rem));

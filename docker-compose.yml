@@ -1,7 +1,9 @@
+name: lakritzel
+
 services:
-  notizen:
+  lakritzel:
     build: .
-    container_name: notizen
+    container_name: lakritzel
     restart: unless-stopped
     env_file: .env
     ports:
