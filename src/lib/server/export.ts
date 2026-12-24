@@ -1,5 +1,6 @@
 import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { strToU8, zipSync } from 'fflate';
 import { vorlageVon } from '#lib/kopfbereich.ts';
 import type { ExportStatus } from '#lib/typen.ts';
 import { hash, NichtGefunden, type Ablage } from './ablage.ts';
@@ -9,7 +10,7 @@ import { schloss } from './schloss.ts';
 import type { SatzVorlage, Vorlagen } from './vorlagen.ts';
 
 /** Erhöhen, wenn sich der Aufruf ändert: dann entstehen alle Exporte neu. */
-const STAND = 3;
+const STAND = 4;
 
 /** Gleiche Regeln wie in der Vorschau: Listen und Überschriften brauchen keine Leerzeile davor. */
 const FORMAT =
@@ -123,10 +124,12 @@ export class Exporter {
 		await rm(this.#ziel(rel), { recursive: true, force: true });
 	}
 
-	/** Liefert die fertige Datei und baut sie vorher, falls sie fehlt oder veraltet ist. */
+	/** Liefert die fertige Datei (TeX mit Diagrammen als ZIP) und baut sie vorher, falls sie fehlt oder veraltet ist. */
 	async holen(rel: string, art: 'pdf' | 'tex'): Promise<string> {
 		const e = await this.bauen(rel);
 		if (art === 'pdf' && !e.pdf) throw new ExportFehler(e.meldung ?? 'LaTeX hat kein PDF erzeugt');
+		const zip = path.join(this.#ziel(rel), 'notiz.zip');
+		if (art === 'tex' && (await access(zip).then(() => true, () => false))) return zip;
 		const datei = path.join(this.#ziel(rel), `notiz.${art}`);
 		await access(datei).catch(() => {
 			throw new ExportFehler(e.meldung ?? 'Der Export ist fehlgeschlagen');
@@ -162,13 +165,22 @@ export class Exporter {
 			throw e;
 		});
 		const ende = satz.log.trim();
-		const meldung =
+		const problem =
 			satz.tex === null
 				? ende.slice(0, 2000) || 'Pandoc ist fehlgeschlagen'
 				: (texFehler(satz.log) ?? (satz.pdf ? null : ende.slice(-1500) || 'LaTeX ist fehlgeschlagen'));
+		const meldung = [...satz.hinweise, ...(problem ? [problem] : [])].join('\n').slice(0, 4000) || null;
 		const ergebnis: Ergebnis = { schluessel, pdf: satz.pdf !== null, meldung };
 		await this.#ablegen(this.#ziel(rel), {
 			'notiz.tex': satz.tex,
+			// Mit Diagrammen besteht das TeX aus mehreren Dateien.
+			'notiz.zip':
+				satz.tex === null || !satz.diagramme.length
+					? null
+					: Buffer.from(zipSync(Object.fromEntries([
+							['notiz.tex', strToU8(satz.tex)],
+							...satz.diagramme.map((d) => [d.pfad, new Uint8Array(Buffer.from(d.inhalt, 'base64'))])
+						]))),
 			'notiz.pdf': satz.pdf === null ? null : Buffer.from(satz.pdf, 'base64'),
 			'status.json': JSON.stringify(ergebnis)
 		});

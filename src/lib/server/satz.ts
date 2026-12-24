@@ -23,7 +23,14 @@ export function setze(socketPath: string, auftrag: Auftrag): Promise<Satz> {
 					if (antwort.statusCode !== 200) throw new Error(inhalt.meldung ?? 'Der Satzdienst meldet einen Fehler');
 					// Die Gegenseite führt fremdes TeX aus, also nichts ungeprüft übernehmen.
 					const text = (v: unknown) => (typeof v === 'string' ? v : null);
-					ok({ tex: text(inhalt.tex), pdf: text(inhalt.pdf), log: text(inhalt.log) ?? '' });
+					const liste = (v: unknown): any[] => (Array.isArray(v) ? v : []);
+					ok({
+						tex: text(inhalt.tex),
+						pdf: text(inhalt.pdf),
+						log: text(inhalt.log) ?? '',
+						diagramme: liste(inhalt.diagramme).filter((d) => /^diagramme\/[\w-]+\.pdf$/.test(d?.pfad) && text(d.inhalt) !== null),
+						hinweise: liste(inhalt.hinweise).filter((h) => text(h) !== null)
+					});
 				} catch (e) {
 					anfrage.destroy();
 					fehler(new SatzFehler((e as Error).message));

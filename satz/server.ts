@@ -3,7 +3,7 @@
  *
  * TeX kann beliebige Dateien lesen und schreiben. Deshalb läuft es hier, in einem eigenen Container
  * ohne Netz, ohne Zugangsdaten und ohne die Notizen. Der Auftrag bringt alles mit, was er braucht.
- * Bewusst ohne Pakete und ohne Importe aus der App, damit der Container nur diese Datei enthält.
+ * Bewusst ohne Importe aus der App, damit der Container nur diesen Ordner enthält.
  */
 import { spawn } from 'node:child_process';
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -11,6 +11,7 @@ import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { zeichne } from './diagramme.ts';
 
 export interface Auftrag {
 	markdown: string;
@@ -40,6 +41,10 @@ export interface Satz {
 	pdf: string | null;
 	/** Protokoll des letzten Schritts */
 	log: string;
+	/** Gezeichnete Diagramme, auf die `tex` verweist */
+	diagramme: Datei[];
+	/** Was am Export nicht geklappt hat, ohne ihn zu verhindern */
+	hinweise: string[];
 }
 
 const NAME = 'lakritzel-satz';
@@ -88,6 +93,53 @@ async function auspacken(wurzel: string, dateien: Datei[]) {
 	}
 }
 
+/** Quelltexte aller Mermaid-Blöcke im Dokument, auch in Listen und Zitaten. */
+function mermaidBloecke(knoten: unknown): string[] {
+	if (Array.isArray(knoten)) return knoten.flatMap(mermaidBloecke);
+	if (typeof knoten !== 'object' || knoten === null) return [];
+	const { t, c } = knoten as { t?: string; c?: any };
+	if (t === 'CodeBlock') return c[0][1][0] === 'mermaid' ? [c[1]] : [];
+	return Object.values(knoten).flatMap(mermaidBloecke);
+}
+
+/** Zeichnet die Diagramme der Notiz. Was misslingt, bleibt als Quelltext im Dokument. */
+async function diagrammeAus(md: string, format: string, bau: string, cwd: string) {
+	const ergebnis = { diagramme: [] as Datei[], hinweise: [] as string[], liste: null as string | null };
+	if (!(await readFile(md, 'utf8')).includes('mermaid')) return ergebnis;
+	const ast = path.join(bau, 'notiz.json');
+	const lauf = await starte('pandoc', [md, '-f', format, '-t', 'json', '-o', ast], cwd);
+	// Einen Fehler im Markdown meldet der eigentliche Pandoc-Lauf.
+	if (lauf.code !== 0) return ergebnis;
+	const alle = mermaidBloecke(JSON.parse(await readFile(ast, 'utf8')).blocks);
+	const quellen = [...new Set(alle)];
+	if (!quellen.length) return ergebnis;
+
+	const ordner = path.join(cwd, 'diagramme');
+	await mkdir(ordner, { recursive: true });
+	const bilder: { quelle: string; bild: string }[] = [];
+	try {
+		for (const [i, z] of (await zeichne(quellen, bau)).entries()) {
+			const nr = alle.indexOf(quellen[i]) + 1;
+			if ('fehler' in z) {
+				ergebnis.hinweise.push(`Diagramm ${nr} steht als Quelltext im PDF: ${z.fehler}`);
+				continue;
+			}
+			const bild = `diagramme/lakritzel-diagramm-${nr}.pdf`;
+			await writeFile(path.join(cwd, bild), z.pdf);
+			bilder.push({ quelle: quellen[i], bild });
+			ergebnis.diagramme.push({ pfad: bild, inhalt: z.pdf.toString('base64') });
+		}
+	} catch (e) {
+		console.error('Diagramme:', e);
+		ergebnis.diagramme = [];
+		ergebnis.hinweise = [`Die Diagramme stehen als Quelltext im PDF: ${(e as Error).message}`];
+		return ergebnis;
+	}
+	ergebnis.liste = path.join(bau, 'diagramme.json');
+	await writeFile(ergebnis.liste, JSON.stringify(bilder));
+	return ergebnis;
+}
+
 export async function setzen(a: Auftrag): Promise<Satz> {
 	const bau = await mkdtemp(path.join(tmpdir(), 'satz-'));
 	try {
@@ -103,17 +155,20 @@ export async function setzen(a: Auftrag): Promise<Satz> {
 		await writeFile(md, a.markdown);
 		await writeFile(vorgaben, JSON.stringify(a.vorgaben));
 
+		const { diagramme, hinweise, liste } = await diagrammeAus(md, a.format, bau, cwd);
 		const pandoc = await starte(
 			'pandoc',
 			[
+				...(liste ? [`--lua-filter=${path.join(import.meta.dirname, 'diagramme.lua')}`] : []),
 				md, '-f', a.format, '-t', 'latex', '-s', '-o', `${NAME}.tex`,
 				'--pdf-engine=lualatex', `--metadata-file=${vorgaben}`,
 				...(haupt ? [`--template=${haupt}`] : []),
 				...(a.anheben ? ['--shift-heading-level-by=-1'] : [])
 			],
-			cwd
+			cwd,
+			liste ? { LAKRITZEL_DIAGRAMME: liste } : {}
 		);
-		if (pandoc.code !== 0) return { tex: null, pdf: null, log: pandoc.ausgabe };
+		if (pandoc.code !== 0) return { tex: null, pdf: null, log: pandoc.ausgabe, diagramme: [], hinweise };
 
 		const tex = await readFile(path.join(cwd, `${NAME}.tex`), 'utf8');
 		const lauf = await starte(
@@ -133,7 +188,7 @@ export async function setzen(a: Auftrag): Promise<Satz> {
 		);
 		const pdf = await readFile(path.join(cwd, `${NAME}.pdf`)).catch(() => null);
 		const log = await readFile(path.join(cwd, `${NAME}.log`), 'utf8').catch(() => lauf.ausgabe);
-		return { tex, pdf: pdf?.toString('base64') ?? null, log: log.slice(-2_000_000) };
+		return { tex, pdf: pdf?.toString('base64') ?? null, log: log.slice(-2_000_000), diagramme, hinweise };
 	} finally {
 		await rm(bau, { recursive: true, force: true });
 	}

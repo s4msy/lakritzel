@@ -26,7 +26,7 @@ services:
       retries: 3
       start_period: 15s
 
-  # Führt Pandoc und LaTeX aus. TeX darf alles lesen, was es sieht, deshalb sieht es hier nichts:
+  # Führt Pandoc, LaTeX und Chromium (Mermaid) aus. TeX darf alles lesen, was es sieht, deshalb sieht es hier nichts:
   # kein Netz, keine .env, keine Notizen. Bitte nichts davon ergänzen.
   satz:
     build:
@@ -41,7 +41,7 @@ services:
     volumes:
       - satz:/run/satz
     mem_limit: 2g
-    pids_limit: 200
+    pids_limit: 600
     security_opt:
       - no-new-privileges:true
     cap_drop:

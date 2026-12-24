@@ -2,6 +2,7 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { Ablage } from '#lib/server/ablage.ts';
 import { einbindungen } from '#lib/server/einbindungen.ts';
@@ -73,6 +74,33 @@ test('Mitgelieferte Vorlagen setzen eine Notiz ohne LaTeX-Fehler', async () => {
 	await ablage.speichern('fehlt.md', '---\nvorlage: gibtsnicht\n---\nText', null);
 	await expect(exporter.holen('fehlt.md', 'pdf')).rejects.toThrow('nicht installiert');
 	expect((await exporter.status('fehlt.md')).zustand).toBe('fehler');
+}, 120_000);
+
+test('Mermaid-Diagramme kommen in jeder Vorlage als Grafik ins PDF', async () => {
+	const inhalt = '# Titel\n\n```mermaid\nflowchart LR\n  A[Müßiggang] --> B[Größe]\n```\n\n- Liste\n\n  ```mermaid\n  pie title Äpfel\n    "x" : 1\n  ```\n';
+	for (const v of ['standard', 'bericht', 'din-brief']) {
+		await ablage.speichern(`d-${v}.md`, `---\nvorlage: ${v}\n---\n${inhalt}`, null);
+		const text = pdfText(await exporter.holen(`d-${v}.md`, 'pdf'));
+		expect(await exporter.status(`d-${v}.md`)).toEqual({ zustand: 'fertig', meldung: null });
+		for (const t of ['Müßiggang', 'Größe', 'Äpfel']) expect(text).toContain(t);
+		expect(text).not.toContain('flowchart');
+	}
+	const zip = await exporter.holen('d-standard.md', 'tex');
+	const dateien = unzipSync(readFileSync(zip));
+	expect(Object.keys(dateien)).toEqual(['notiz.tex', 'diagramme/lakritzel-diagramm-1.pdf', 'diagramme/lakritzel-diagramm-2.pdf']);
+	expect(strFromU8(dateien['notiz.tex'])).toContain('{diagramme/lakritzel-diagramm-1.pdf}');
+}, 120_000);
+
+test('Ein kaputtes Diagramm bleibt als Quelltext stehen und stört die anderen nicht', async () => {
+	await ablage.speichern('dk.md', '```mermaid\nflowchart LR\n  A --> [[\n```\n\n```mermaid\nflowchart LR\n  Heil --> Ganz\n```\n', null);
+	const text = pdfText(await exporter.holen('dk.md', 'pdf'));
+	expect(text).toContain('A --> [[');
+	expect(text).toContain('Ganz');
+	expect(text).not.toContain('Heil -->');
+	const s = await exporter.status('dk.md');
+	expect(s.zustand).toBe('fertig');
+	expect(s.meldung).toMatch(/^Diagramm 1 steht als Quelltext im PDF: /);
+	expect(s.meldung).not.toContain('anonymous');
 }, 120_000);
 
 test('LaTeX-Fehler liefern eine verständliche Meldung', async () => {

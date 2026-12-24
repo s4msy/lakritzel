@@ -277,7 +277,7 @@
 			if (fenster) fenster.location.href = url;
 			else location.href = url;
 			await exportStand();
-			if (pdf?.meldung) hinweis = `Exportiert, aber LaTeX meldet:\n${pdf.meldung}`;
+			if (pdf?.meldung) hinweis = `Exportiert, aber mit Hinweisen:\n${pdf.meldung}`;
 		} catch (e) {
 			fenster?.close();
 			melde(e);
