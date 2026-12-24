@@ -94,7 +94,9 @@ Die Felder kommen in der Vorlage als `$kurs$` an. `vorlage.latex` ist die Pandoc
 
 ## Präsentieren
 
-„Präsentieren“ zeigt die Notiz als Folien. Eine Zeile `---` mit Leerzeile davor beginnt eine neue Folie. Ohne solche Zeilen wird an `#` und `##` geteilt, jede Notiz lässt sich also zeigen. Zu lange Folien verkleinern sich, bis alles passt. Änderungen im Editor erscheinen nach einigen Sekunden.
+„Präsentation“ in der Werkzeugleiste macht eine Notiz zur Präsentation, ein zweiter Klick nimmt das zurück. Dahinter steht `type: slide` im Kopfbereich, Folien aus HedgeDoc haben den Eintrag schon. Nur bei solchen Notizen erscheinen „Präsentieren“ und „Folien-PDF“.
+
+„Präsentieren“ zeigt die Notiz als Folien. Eine Zeile `---` mit Leerzeile davor beginnt eine neue Folie. Ohne solche Zeilen wird an `#` und `##` geteilt, jede Notiz eignet sich also dafür. Zu lange Folien verkleinern sich, bis alles passt. Änderungen im Editor erscheinen nach einigen Sekunden.
 
 | Taste | Wirkung |
 |---|---|

@@ -59,3 +59,21 @@ export function kopfSetzen(text: string, vorlage: string, felder: VorlagenFeld[]
 	if (!(doc.contents as unknown as YAMLMap).items.length) return laenge ? rumpf.replace(/^\r?\n/, '') : text;
 	return `---\n${doc.toString({ lineWidth: 0 }).trimEnd()}\n---\n${laenge ? '' : '\n'}${rumpf}`;
 }
+
+const TYP = /^type[ \t]*:[ \t]*(["']?)([^"'#\r\n]*?)\1[ \t]*(?:#.*)?$/m;
+
+/** `type: slide` im Kopfbereich macht eine Notiz zur Präsentation, wie bei HedgeDoc. */
+export const istPraesentation = (text: string) => TYP.exec(KOPF.exec(text)?.[1] ?? '')?.[2].toLowerCase() === 'slide';
+
+/** Ändert nur die Zeile `type`. Der übrige Kopfbereich behält seinen Wortlaut. */
+export function praesentationSetzen(text: string, an: boolean): string {
+	if (an === istPraesentation(text)) return text;
+	const kopf = KOPF.exec(text);
+	if (!kopf) return `---\ntype: slide\n---\n${text.startsWith('\n') ? '' : '\n'}${text}`;
+	const rumpf = text.slice(kopf[0].length);
+	const zeilen = kopf[1].split('\n').filter((z) => !TYP.test(z));
+	if (an) zeilen.unshift('type: slide');
+	if (!zeilen.some((z) => z.trim())) return rumpf.replace(/^\r?\n/, '');
+	const ab = kopf[0].indexOf('\n') + 1;
+	return kopf[0].slice(0, ab) + zeilen.join('\n') + kopf[0].slice(ab + kopf[1].length) + rumpf;
+}

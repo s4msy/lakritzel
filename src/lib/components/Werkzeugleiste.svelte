@@ -5,12 +5,16 @@
 	let {
 		lage,
 		beiAuftrag,
-		beiDialog
+		beiDialog,
+		praesentation,
+		beiPraesentation
 	}: {
 		/** Fehlt, solange im Markdown-Text gearbeitet wird. */
 		lage: Lage | null;
 		beiAuftrag: (a: Auftrag) => void;
 		beiDialog: (art: Dialogart) => void;
+		praesentation: boolean;
+		beiPraesentation: () => void;
 	} = $props();
 
 	interface Knopf {
@@ -111,6 +115,21 @@
 	{#each gruppen as g (g.name)}
 		<div class="gruppe" role="group" aria-label={g.name}>{#each g.knoepfe as k (k.name)}{@render knopf(k)}{/each}</div>
 	{/each}
+	<div class="gruppe" role="group" aria-label="Notiz">
+		<button
+			type="button"
+			class="breit"
+			aria-pressed={praesentation}
+			title={praesentation ? 'Wieder zur gewöhnlichen Notiz machen' : 'Diese Notiz als Präsentation verwenden'}
+			onmousedown={(e) => e.preventDefault()}
+			onclick={beiPraesentation}
+		>
+			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d="M3 4h18M4 4v11h16V4M12 15v3M8 21l4-3 4 3" />
+			</svg>
+			Präsentation
+		</button>
+	</div>
 </div>
 
 <style>
@@ -140,6 +159,13 @@
 		padding: 0;
 		border-color: transparent;
 		background: transparent;
+	}
+	.breit {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		width: auto;
+		padding: 0 var(--space-2);
 	}
 	button:hover:not(:disabled) {
 		border-color: var(--color-border);
@@ -173,6 +199,9 @@
 		button {
 			width: 2.6rem;
 			min-height: 2.6rem;
+		}
+		.breit {
+			width: auto;
 		}
 		.gruppe + .gruppe {
 			padding-left: var(--space-2);

@@ -14,6 +14,8 @@
 		dunkel,
 		ansicht,
 		notizen,
+		praesentation,
+		beiPraesentation,
 		beiAenderung,
 		beiSpeichern
 	}: {
@@ -21,6 +23,8 @@
 		dunkel: boolean;
 		ansicht: Ansicht;
 		notizen: string[];
+		praesentation: boolean;
+		beiPraesentation: () => void;
 		beiAenderung: (text: string) => void;
 		beiSpeichern: () => void;
 	} = $props();
@@ -150,7 +154,7 @@
 </script>
 
 <div class="rahmen">
-	<Werkzeugleiste lage={aktiv === 'text' ? null : lage} beiAuftrag={auftrag} beiDialog={dialog} />
+	<Werkzeugleiste lage={aktiv === 'text' ? null : lage} beiAuftrag={auftrag} beiDialog={dialog} {praesentation} {beiPraesentation} />
 	<div class="flaeche {ansicht}">
 		<section class="links" aria-label="Markdown" {@attach bedient('text')}>
 			<Editor

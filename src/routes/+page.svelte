@@ -6,6 +6,7 @@
 	import Schreibflaeche from '#lib/components/Schreibflaeche.svelte';
 	import Vorlagen from '#lib/components/Vorlagen.svelte';
 	import { ANSICHTEN, type Ansicht } from '#lib/constants.ts';
+	import { istPraesentation, praesentationSetzen } from '#lib/kopfbereich.ts';
 	import type { ExportStatus, SyncStatus } from '#lib/typen.ts';
 
 	const SPEICHERPAUSE = 1200;
@@ -40,6 +41,7 @@
 	let dialogName = $state('');
 	let dialogFehler = $state<string | null>(null);
 
+	const praesentation = $derived(istPraesentation(text));
 	const schmutzig = $derived(pfad !== null && text !== gespeichert);
 	const gruppen = $derived.by(() => {
 		const f = filter.trim().toLocaleLowerCase('de');
@@ -285,11 +287,14 @@
 		}
 	}
 
-	function vorlageUebernehmen(neu: string) {
+	function textUebernehmen(neu: string) {
 		if (neu === text) return;
 		flaeche?.aktualisieren(neu);
 		beiAenderung(neu);
 	}
+
+	/** Macht die Notiz zur Präsentation oder wieder zur gewöhnlichen Notiz. */
+	const praesentationWechseln = () => textUebernehmen(praesentationSetzen(text, !praesentation));
 
 	async function praesentieren(ziel: 'praesentation' | 'praesentation/druck') {
 		const p = pfad!;
@@ -400,8 +405,10 @@
 					{/each}
 				</div>
 				<div class="aktionen">
-					<button onclick={() => praesentieren('praesentation')} title="Als Folien in einem neuen Tab zeigen">Präsentieren</button>
-					<button onclick={() => praesentieren('praesentation/druck')} title="Folien über den Browser als PDF speichern">Folien-PDF</button>
+					{#if praesentation}
+						<button onclick={() => praesentieren('praesentation')} title="Als Folien in einem neuen Tab zeigen">Präsentieren</button>
+						<button onclick={() => praesentieren('praesentation/druck')} title="Folien über den Browser als PDF speichern">Folien-PDF</button>
+					{/if}
 					<button onclick={() => vorlagen?.oeffnen(text)} title="Aussehen des PDFs wählen">Vorlage</button>
 					<button onclick={() => exportieren('pdf')} disabled={pdfLaeuft} title={pdf?.zustand === 'fertig' ? 'Das PDF ist aktuell' : 'PDF erzeugen und öffnen'}>
 						{pdfLaeuft || pdf?.zustand === 'laeuft' ? 'PDF …' : pdf?.zustand === 'fertig' ? 'PDF ✓' : 'PDF'}
@@ -440,7 +447,7 @@
 		{/if}
 
 		{#if pfad}
-			<Schreibflaeche bind:this={flaeche} {pfad} {dunkel} {ansicht} notizen={liste} {beiAenderung} beiSpeichern={abgleichen} />
+			<Schreibflaeche bind:this={flaeche} {pfad} {dunkel} {ansicht} notizen={liste} {praesentation} beiPraesentation={praesentationWechseln} {beiAenderung} beiSpeichern={abgleichen} />
 		{:else}
 			<div class="start">
 				<h1>Lakritzel</h1>
@@ -451,7 +458,7 @@
 	</main>
 </div>
 
-<Vorlagen bind:this={vorlagen} beiUebernahme={vorlageUebernehmen} />
+<Vorlagen bind:this={vorlagen} beiUebernahme={textUebernehmen} />
 
 <dialog bind:this={dialog} aria-labelledby="dialogtitel">
 	<form onsubmit={dialogAusfuehren}>
