@@ -268,7 +268,7 @@
 		border: 1px solid var(--color-border);
 		font-size: 0.95rem;
 	}
-	@media (max-width: 800px) {
+	@media (max-width: 800px), (max-width: 960px) and (max-height: 500px) and (pointer: coarse) {
 		.editor :global(.cm-gutters) {
 			display: none;
 		}

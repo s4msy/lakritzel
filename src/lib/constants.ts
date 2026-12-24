@@ -2,6 +2,9 @@
 export const ANSICHTEN = { kritzeln: 'Kritzeln', beides: 'Beides', text: 'Markdown' } as const;
 export type Ansicht = keyof typeof ANSICHTEN;
 
+/** Ab hier gilt das Layout fürs Handy, hochkant wie quer. Dieselbe Bedingung steht in den Stilen der Komponenten. */
+export const SCHMAL = '(max-width: 800px), (max-width: 960px) and (max-height: 500px) and (pointer: coarse)';
+
 /** Hier landen hochgeladene Bilder, auf der obersten Ebene des Notiz-Repos. */
 export const BILDORDNER = 'images';
 

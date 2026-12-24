@@ -192,7 +192,7 @@
 	:is(button, select):focus-visible {
 		outline-offset: -1px;
 	}
-	@media (max-width: 800px) {
+	@media (max-width: 800px), (max-width: 960px) and (max-height: 500px) and (pointer: coarse) {
 		.leiste {
 			flex-wrap: nowrap;
 			overflow-x: auto;

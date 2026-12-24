@@ -311,7 +311,7 @@
 		padding: var(--space-3) 0 var(--space-4);
 		background: var(--color-bg);
 	}
-	@media (max-width: 800px) {
+	@media (max-width: 800px), (max-width: 960px) and (max-height: 500px) and (pointer: coarse) {
 		dialog {
 			padding: var(--space-4) var(--space-4) 0;
 		}

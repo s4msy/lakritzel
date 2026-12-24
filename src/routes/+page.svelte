@@ -7,7 +7,7 @@
 	import Schreibflaeche from '#lib/components/Schreibflaeche.svelte';
 	import Symbol, { type Symbolname } from '#lib/components/Symbol.svelte';
 	import Vorlagen from '#lib/components/Vorlagen.svelte';
-	import { ANSICHTEN, BILDLAGER, SENDEN, type Ansicht } from '#lib/constants.ts';
+	import { ANSICHTEN, BILDLAGER, SCHMAL, SENDEN, type Ansicht } from '#lib/constants.ts';
 	import { istPraesentation, praesentationSetzen } from '#lib/kopfbereich.ts';
 	import { Lager, type Nachricht, textVon } from '#lib/lager.ts';
 	import { pruefeNotizPfad } from '#lib/pfade.ts';
@@ -22,7 +22,7 @@
 	function gemerkteAnsicht(): Ansicht {
 		const a = localStorage.getItem('ansicht') ?? '';
 		// Für zwei Flächen nebeneinander ist ein Handy zu schmal.
-		if (!Object.hasOwn(ANSICHTEN, a) || (a === 'beides' && matchMedia('(max-width: 800px)').matches)) return 'kritzeln';
+		if (!Object.hasOwn(ANSICHTEN, a) || (a === 'beides' && matchMedia(SCHMAL).matches)) return 'kritzeln';
 		return a as Ansicht;
 	}
 
@@ -833,7 +833,7 @@
 	.gruppe {
 		display: flex;
 	}
-	@media (min-width: 801px) {
+	@media not ((max-width: 800px) or ((max-width: 960px) and (max-height: 500px) and (pointer: coarse))) {
 		/* Hebt auf, was der Browser einem geschlossenen Popover mitgibt. */
 		.aktionen {
 			display: flex;
@@ -916,7 +916,7 @@
 		gap: var(--space-2);
 		margin-top: var(--space-4);
 	}
-	@media (max-width: 800px) {
+	@media (max-width: 800px), (max-width: 960px) and (max-height: 500px) and (pointer: coarse) {
 		.app {
 			grid-template-columns: minmax(0, 1fr);
 		}
@@ -1000,6 +1000,46 @@
 			padding: var(--space-2) var(--space-3);
 			color: var(--color-muted);
 			font-size: 0.9rem;
+		}
+	}
+	/* Quer ist die Höhe knapp, dafür passt mehr nebeneinander. */
+	@media (max-width: 960px) and (max-height: 500px) and (pointer: coarse) {
+		nav {
+			width: 26rem;
+		}
+		.navkopf,
+		.navfuss {
+			padding: var(--space-2) var(--space-3);
+		}
+		.navfuss {
+			flex-wrap: nowrap;
+		}
+		.sync {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		header {
+			padding-block: var(--space-1);
+		}
+		.titel {
+			flex-direction: row;
+			align-items: baseline;
+			gap: var(--space-3);
+		}
+		h1 {
+			flex: 0 1 auto;
+		}
+		.aktionen {
+			top: 3.25rem;
+			max-height: calc(100dvh - 3.75rem);
+		}
+	}
+	/* So niedrig ist es nur mit offener Bildschirmtastatur. Der Platz gehört dann dem Text. */
+	@media (max-width: 960px) and (max-height: 260px) and (pointer: coarse) {
+		header {
+			display: none;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

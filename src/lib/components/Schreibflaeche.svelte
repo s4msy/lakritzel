@@ -345,7 +345,7 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	@media (max-width: 800px) {
+	@media (max-width: 800px), (max-width: 960px) and (max-height: 500px) and (pointer: coarse) {
 		.kontext {
 			flex-wrap: nowrap;
 			overflow-x: auto;
