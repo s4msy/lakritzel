@@ -14,7 +14,8 @@
 		beiVerweis,
 		beiBearbeiten,
 		beiOeffnen,
-		beiFokus
+		beiFokus,
+		beiScroll
 	}: {
 		pfad: string;
 		dunkel: boolean;
@@ -25,6 +26,7 @@
 		beiBearbeiten: () => void;
 		beiOeffnen: (ziel: { url: string; notiz: boolean }) => void;
 		beiFokus: () => void;
+		beiScroll: (zeile: number) => void;
 	} = $props();
 
 	let halter: HTMLDivElement;
@@ -76,16 +78,20 @@
 		view.focus();
 	}
 
-	/** Rollt zum Block, der die Quellzeile enthält. */
+	/** Rollt die Quellzeile an den oberen Rand. */
 	export function zeige(zeile: number) {
-		if (!halter?.offsetParent) return;
-		const oben = zeile > 0 ? blatt?.oberkante(zeile) : null;
-		if (oben == null) halter.scrollTo(0, 0);
-		else halter.scrollTop += oben - halter.getBoundingClientRect().top - 16;
+		if (!halter?.offsetParent || !blatt) return;
+		if (zeile <= 0) halter.scrollTo(0, 0);
+		else halter.scrollTop += blatt.hoehe(zeile) - halter.getBoundingClientRect().top;
+	}
+
+	function gerollt() {
+		if (!halter.offsetParent || !blatt) return;
+		beiScroll(halter.scrollTop <= 0 ? 0 : blatt.zeile(halter.getBoundingClientRect().top));
 	}
 </script>
 
-<div class="halter" bind:this={halter}>
+<div class="halter" bind:this={halter} onscroll={gerollt}>
 	{#if titel}<p class="dokumenttitel" title="Steht im Kopfbereich der Notiz, zu ändern in der Ansicht „Markdown“">{titel}</p>{/if}
 </div>
 

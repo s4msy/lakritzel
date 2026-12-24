@@ -291,12 +291,12 @@
 		beiAenderung(neu);
 	}
 
-	async function praesentieren() {
+	async function praesentieren(ziel: 'praesentation' | 'praesentation/druck') {
 		const p = pfad!;
 		// Wie beim PDF: Das Fenster muss direkt beim Klick aufgehen.
 		const fenster = window.open('', '_blank');
 		if (!(await speichern())) return fenster?.close();
-		const url = `/praesentation?notiz=${encodeURIComponent(p)}`;
+		const url = `/${ziel}?notiz=${encodeURIComponent(p)}`;
 		if (fenster) fenster.location.href = url;
 		else location.href = url;
 	}
@@ -400,7 +400,8 @@
 					{/each}
 				</div>
 				<div class="aktionen">
-					<button onclick={praesentieren} title="Als Folien in einem neuen Tab zeigen">Präsentieren</button>
+					<button onclick={() => praesentieren('praesentation')} title="Als Folien in einem neuen Tab zeigen">Präsentieren</button>
+					<button onclick={() => praesentieren('praesentation/druck')} title="Folien über den Browser als PDF speichern">Folien-PDF</button>
 					<button onclick={() => vorlagen?.oeffnen(text)} title="Aussehen des PDFs wählen">Vorlage</button>
 					<button onclick={() => exportieren('pdf')} disabled={pdfLaeuft} title={pdf?.zustand === 'fertig' ? 'Das PDF ist aktuell' : 'PDF erzeugen und öffnen'}>
 						{pdfLaeuft || pdf?.zustand === 'laeuft' ? 'PDF …' : pdf?.zustand === 'fertig' ? 'PDF ✓' : 'PDF'}

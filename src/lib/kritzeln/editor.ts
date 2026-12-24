@@ -168,6 +168,7 @@ export class Kritzelblatt {
 	readonly view: EditorView;
 	#vorlage: Vorlage;
 	#zeilen: number[] = [];
+	#anzahl = 1;
 	#still = false;
 	#umstand: Umstand;
 	#plugins: Plugin[];
@@ -188,6 +189,7 @@ export class Kritzelblatt {
 				if (tr.docChanged && !this.#still) {
 					const { text, zeilen } = schreiben(this.view.state.doc, this.#vorlage);
 					this.#zeilen = zeilen;
+					this.#anzahl = text.split('\n').length;
 					r.beiAenderung(text);
 				}
 				r.beiLage(this.view.state);
@@ -221,7 +223,7 @@ export class Kritzelblatt {
 		const { doc, herkunft } = lesen(text);
 		const state = EditorState.create({ doc: mitSchluss(doc), plugins: this.#plugins });
 		this.view.updateState(state);
-		this.#merke(herkunft);
+		this.#merke(herkunft, text);
 	}
 
 	/** Übernimmt eine neuere Fassung derselben Notiz und hält die Schreibmarke. */
@@ -243,26 +245,47 @@ export class Kritzelblatt {
 			this.view.dispatch(tr.setMeta('addToHistory', false));
 			this.#still = false;
 		}
-		this.#merke(herkunft);
+		this.#merke(herkunft, text);
 	}
 
-	#merke(herkunft: ReturnType<typeof lesen>['herkunft']) {
+	#merke(herkunft: ReturnType<typeof lesen>['herkunft'], text: string) {
+		this.#anzahl = text.split('\n').length;
 		this.#vorlage = new Vorlage(herkunft, this.view.state.doc);
 		this.#zeilen = herkunft.bloecke.map((b) => b.zeile);
 	}
 
-	/** Oberkante des Blocks, der die Quellzeile enthält. */
-	oberkante(zeile: number): number | null {
+	/** Paare aus Quellzeile und Höhe im Fenster, von oben nach unten. Dazwischen wird gemittelt. */
+	#marken(): [zeile: number, y: number][] {
 		const { doc } = this.view.state;
+		const marken: [number, number][] = [];
 		let pos = 0;
-		let ziel: number | null = null;
-		for (let i = 0; i < Math.min(doc.childCount, this.#zeilen.length) && this.#zeilen[i] <= zeile; i++) {
-			ziel = pos;
+		for (let i = 0; i < doc.childCount; i++) {
+			const dom = this.view.nodeDOM(pos);
 			pos += doc.child(i).nodeSize;
+			const zeile = this.#zeilen[i];
+			if (zeile === undefined || !(dom instanceof HTMLElement)) continue;
+			if (!marken.length || zeile > marken.at(-1)![0]) marken.push([zeile, dom.getBoundingClientRect().top]);
 		}
-		const dom = ziel === null ? null : this.view.nodeDOM(ziel);
-		return dom instanceof HTMLElement ? dom.getBoundingClientRect().top : null;
+		const letztes = this.view.dom.lastElementChild;
+		if (letztes) marken.push([Math.max(this.#anzahl, (marken.at(-1)?.[0] ?? 0) + 1), letztes.getBoundingClientRect().bottom]);
+		return marken;
 	}
+
+	#mitteln(von: 0 | 1, wert: number): number {
+		const marken = this.#marken();
+		const nach = von ? 0 : 1;
+		let i = marken.findIndex((m) => m[von] > wert);
+		if (i < 0) i = marken.length - 1;
+		const a = marken[Math.max(0, i - 1)];
+		const b = marken[i];
+		if (!b || a === b || b[von] === a[von]) return b?.[nach] ?? 0;
+		return a[nach] + Math.min(1, (wert - a[von]) / (b[von] - a[von])) * (b[nach] - a[nach]);
+	}
+
+	/** Höhe im Fenster, auf der eine Quellzeile steht. */
+	hoehe = (zeile: number) => this.#mitteln(0, zeile);
+	/** Quellzeile, die auf einer Höhe im Fenster steht. */
+	zeile = (y: number) => this.#mitteln(1, y);
 
 	neuZeichnen() {
 		for (const f of this.#umstand.neuZeichnen) f();

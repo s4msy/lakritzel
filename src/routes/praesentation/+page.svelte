@@ -146,7 +146,6 @@
 		<button onclick={uebersichtwechsel} title="Taste O">Übersicht</button>
 		<button onclick={sprecher} title="Taste S">Sprecheransicht</button>
 		<button onclick={vollbildwechsel} title="Taste F">{vollbild ? 'Vollbild aus' : 'Vollbild'}</button>
-		<a class="knopf" href="/praesentation/druck{fragen}" target="_blank">Als PDF</a>
 	</div>
 {/if}
 

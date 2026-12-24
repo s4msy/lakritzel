@@ -64,7 +64,7 @@ fontsize: 12pt
 | Beides | Markdown links, Kritzeln rechts. Beide Seiten sind bearbeitbar und folgen einander. |
 | Markdown | Nur der Quelltext |
 
-Die Werkzeugleiste wirkt dort, wo zuletzt geschrieben wurde. In Tabellen, Links, Formeln und Codeblöcken erscheinen unten passende Werkzeuge. Links öffnen sich mit Strg+Klick. Wer Markdown kennt, tippt es im Kritzeln einfach: `# `, `- `, `[ ] `, `**fett**` und `$x^2$` werden sofort umgesetzt.
+In „Beides“ rollen beide Seiten gemeinsam, egal auf welcher du scrollst. Die Werkzeugleiste wirkt dort, wo zuletzt geschrieben wurde. In Tabellen, Links, Formeln und Codeblöcken erscheinen unten passende Werkzeuge. Links öffnen sich mit Strg+Klick. Wer Markdown kennt, tippt es im Kritzeln einfach: `# `, `- `, `[ ] `, `**fett**` und `$x^2$` werden sofort umgesetzt.
 
 Die Datei bleibt, wie sie ist: Nur bearbeitete Blöcke (Absatz, Liste, Tabelle) werden neu geschrieben, alles andere behält seinen Wortlaut. Was Kritzeln nicht darstellen kann, etwa LaTeX-Umgebungen, bleibt als Quelltext-Block erhalten.
 
@@ -104,7 +104,7 @@ Die Felder kommen in der Vorlage als `$kurs$` an. `vorlage.latex` ist die Pandoc
 | F, O, S | Vollbild, Übersicht, Sprecheransicht |
 | B oder . | Bild schwarz |
 
-Die Sprecheransicht zeigt Notizen, nächste Folie und Uhr. Beide Fenster müssen im selben Browser offen sein. „Als PDF“ druckt die Folien über den Browser, am besten mit Chrome oder Edge.
+Die Sprecheransicht zeigt Notizen, nächste Folie und Uhr. Beide Fenster müssen im selben Browser offen sein. „Folien-PDF“ neben „Präsentieren“ druckt die Folien über den Browser, am besten mit Chrome oder Edge.
 
 Folien aus HedgeDoc laufen weiter:
 

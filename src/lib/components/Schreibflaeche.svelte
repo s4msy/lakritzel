@@ -63,11 +63,49 @@
 	});
 	$effect(() => () => clearTimeout(timer));
 
+	/* Beide Seiten rollen gemeinsam. Es führt die Seite, die zuletzt bedient wurde, sonst schöben sie sich gegenseitig an. */
+	let fuehrt: 'text' | 'kritzeln' = 'kritzeln';
+	let oben = 0;
+
+	function gerollt(seite: typeof fuehrt, zeile: number) {
+		if (ansicht === 'beides' && seite !== fuehrt) return;
+		oben = zeile;
+		if (ansicht === 'beides') (seite === 'text' ? kritzeln : editor).zeige(zeile);
+	}
+
+	// Beim Wechsel der Ansicht bleibt die Stelle im Text stehen.
+	$effect(() => {
+		void ansicht;
+		const stelle = oben;
+		const rolle = () => {
+			editor.zeige(stelle);
+			kritzeln.zeige(stelle);
+		};
+		const bild = requestAnimationFrame(rolle);
+		// Eine eben noch verborgene Seite misst ihre Zeilen erst nach dem Einblenden.
+		const spaeter = setTimeout(rolle, 120);
+		return () => {
+			cancelAnimationFrame(bild);
+			clearTimeout(spaeter);
+		};
+	});
+
+	/** Merkt sich, auf welcher Seite gerade gearbeitet wird. */
+	function bedient(seite: typeof fuehrt) {
+		const merke = () => (fuehrt = seite);
+		return (el: HTMLElement) => {
+			const arten = ['wheel', 'pointerdown', 'pointerenter', 'touchstart', 'keydown', 'focusin'];
+			for (const art of arten) el.addEventListener(art, merke, { capture: true, passive: true });
+			return () => arten.forEach((art) => el.removeEventListener(art, merke, { capture: true }));
+		};
+	}
+
 	/** Zeigt eine andere Notiz. */
 	export function laden(neu: string) {
 		clearTimeout(timer);
 		offen = false;
 		text = neu;
+		oben = 0;
 		editor.laden(neu);
 		kritzeln.laden(neu);
 	}
@@ -114,16 +152,16 @@
 <div class="rahmen">
 	<Werkzeugleiste lage={aktiv === 'text' ? null : lage} beiAuftrag={auftrag} beiDialog={dialog} />
 	<div class="flaeche {ansicht}">
-		<section class="links" aria-label="Markdown">
+		<section class="links" aria-label="Markdown" {@attach bedient('text')}>
 			<Editor
 				bind:this={editor}
 				beiAenderung={ausText}
 				{beiSpeichern}
-				beiScroll={(z) => aktiv === 'text' && kritzeln.zeige(z)}
+				beiScroll={(z) => gerollt('text', z)}
 				beiFokus={() => (zuletzt = 'text')}
 			/>
 		</section>
-		<section class="rechts" aria-label="Kritzeln">
+		<section class="rechts" aria-label="Kritzeln" {@attach bedient('kritzeln')}>
 			<Kritzeln
 				bind:this={kritzeln}
 				{pfad}
@@ -134,6 +172,7 @@
 				beiVerweis={() => dialog('verweis')}
 				beiBearbeiten={bearbeiten}
 				beiOeffnen={oeffne}
+				beiScroll={(z) => gerollt('kritzeln', z)}
 				beiFokus={() => {
 					nachziehen();
 					zuletzt = 'kritzeln';

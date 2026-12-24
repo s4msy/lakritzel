@@ -78,8 +78,11 @@
 		EditorView.domEventHandlers({
 			focus: () => beiFokus(),
 			scroll: (_, v) => {
-				const block = v.lineBlockAtHeight(v.scrollDOM.scrollTop);
-				beiScroll(v.state.doc.lineAt(block.from).number - 1);
+				if (!v.scrollDOM.offsetParent) return;
+				const hoehe = v.scrollDOM.getBoundingClientRect().top - v.documentTop;
+				if (hoehe <= 0) return beiScroll(0);
+				const block = v.lineBlockAtHeight(hoehe);
+				beiScroll(v.state.doc.lineAt(block.from).number - 1 + Math.min(1, (hoehe - block.top) / block.height));
 			}
 		}),
 		EditorState.phrases.of({
@@ -132,6 +135,21 @@
 		const insert = `${zeile.text.trim() ? '\n\n' : ''}${text}\n`;
 		const wo = zeile.text.trim() ? { from: zeile.to, to: zeile.to } : { from: Math.min(from, zeile.from), to: zeile.to };
 		v.dispatch({ changes: { ...wo, insert }, selection: { anchor: wo.from + insert.length }, userEvent: 'input' });
+	}
+
+	/** Rollt die Quellzeile an den oberen Rand. Nachkommastellen meinen die Stelle innerhalb der Zeile. */
+	export function zeige(zeile: number) {
+		const v = view;
+		if (!v?.scrollDOM.offsetParent) return;
+		if (zeile <= 0) return v.scrollDOM.scrollTo(0, 0);
+		const ziel = Math.min(zeile, v.state.doc.lines);
+		const rolle = () => {
+			const block = v.lineBlockAt(v.state.doc.line(Math.min(Math.floor(ziel) + 1, v.state.doc.lines)).from);
+			v.scrollDOM.scrollTop += v.documentTop + block.top + (ziel % 1) * block.height - v.scrollDOM.getBoundingClientRect().top;
+		};
+		// Höhen außerhalb des Sichtfelds sind geschätzt. Nach dem ersten Sprung sind sie gemessen.
+		rolle();
+		requestAnimationFrame(rolle);
 	}
 
 	export const fokus = () => view?.focus();
