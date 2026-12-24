@@ -5,6 +5,7 @@
 	import { Abgleich } from '#lib/abgleich.ts';
 	import { api, ApiFehler, ohneVerbindung } from '#lib/api.ts';
 	import Schreibflaeche from '#lib/components/Schreibflaeche.svelte';
+	import Symbol, { type Symbolname } from '#lib/components/Symbol.svelte';
 	import Vorlagen from '#lib/components/Vorlagen.svelte';
 	import { ANSICHTEN, BILDLAGER, SENDEN, type Ansicht } from '#lib/constants.ts';
 	import { istPraesentation, praesentationSetzen } from '#lib/kopfbereich.ts';
@@ -49,15 +50,20 @@
 
 	let flaeche = $state<Schreibflaeche>();
 	let vorlagen = $state<Vorlagen>();
+	/** Aktionen der Notiz: auf breiten Schirmen eine Reihe Knöpfe, auf schmalen ein Menü */
+	let mehr = $state<HTMLElement>();
+	let listenfeld: HTMLElement;
 	let dialog: HTMLDialogElement;
 	let dialogArt = $state<'neu' | 'umbenennen' | 'loeschen'>('neu');
+	/** Notiz, die umbenannt oder gelöscht wird. Sie muss nicht die geöffnete sein. */
+	let dialogPfad = $state('');
 	let dialogName = $state('');
 	let dialogFehler = $state<string | null>(null);
 
 	const praesentation = $derived(istPraesentation(text));
 	const schmutzig = $derived(pfad !== null && text !== gesichert);
 	const uebertragen = $derived(!schmutzig && (pfad === null || !offene.includes(pfad)));
-	const stand = $derived(uebertragen ? 'Gespeichert' : offline && dauerhaft && !schmutzig ? 'Offline gesichert' : 'Ungespeichert');
+	const stand = $derived(pdfLaeuft ? 'Exportiert …' : uebertragen ? 'Gespeichert' : offline && dauerhaft && !schmutzig ? 'Offline gesichert' : 'Ungespeichert');
 	const gruppen = $derived.by(() => {
 		const f = filter.trim().toLocaleLowerCase('de');
 		const g = new Map<string, string[]>([['', []]]);
@@ -393,11 +399,12 @@
 
 	/* ---------- Anlegen, umbenennen, löschen ---------- */
 
-	function dialogOeffnen(art: typeof dialogArt) {
+	function dialogOeffnen(art: typeof dialogArt, ziel = '') {
 		dialogArt = art;
+		dialogPfad = ziel;
 		dialogFehler = null;
 		const ordner = pfad?.includes('/') ? pfad.slice(0, pfad.lastIndexOf('/') + 1) : '';
-		dialogName = art === 'neu' ? ordner : (pfad ?? '').replace(/\.md$/i, '');
+		dialogName = art === 'neu' ? ordner : ziel.replace(/\.md$/i, '');
 		dialog.showModal();
 	}
 
@@ -405,11 +412,11 @@
 		e.preventDefault();
 		dialogFehler = null;
 		try {
-			if (dialogArt === 'loeschen') await loeschen();
+			if (dialogArt === 'loeschen') await loeschen(dialogPfad);
 			else {
 				const ziel = pruefeNotizPfad(`${dialogName.trim().replace(/\.md$/i, '')}.md`);
 				if (dialogArt === 'neu') await anlegen(ziel);
-				else if (ziel !== pfad) await umbenennen(ziel);
+				else if (ziel !== dialogPfad) await umbenennen(dialogPfad, ziel);
 			}
 			dialog.close();
 		} catch (e) {
@@ -438,35 +445,50 @@
 		await goto(adresse(ziel));
 	}
 
-	async function umbenennen(ziel: string) {
-		if (!(await speichern())) throw new Error('Umbenennen geht erst, wenn die Notiz auf dem Server ist.');
-		const alt = pfad!;
+	/** Bringt alles auf den Server. Hat sich die Notiz dabei verändert, soll niemand blind weitermachen. */
+	async function vorherSenden(p: string, was: string) {
+		await sichern();
+		const vorher = await lager.lesen(p);
+		if (!(await speichern())) throw new Error(`${was} geht erst, wenn alle Änderungen auf dem Server sind.`);
+		const nachher = await lager.lesen(p);
+		if (!vorher || !nachher || textVon(vorher) !== textVon(nachher)) {
+			throw new Error('Diese Notiz wurde gerade anderswo geändert. Sieh sie dir bitte erst an.');
+		}
+	}
+
+	async function umbenennen(alt: string, ziel: string) {
+		await vorherSenden(alt, 'Umbenennen');
 		const r = await api.umbenennen(alt, ziel);
 		// Beim Umzug in einen anderen Ordner passt der Server die Wege zu den Bildern an.
 		const e = await abgleich.lesen(r.pfad);
-		pfad = r.pfad;
-		pdf = null;
-		basis = e.server;
-		const neu = textVon(e);
-		if (neu !== text) {
-			text = gesichert = neu;
-			await tick();
-			flaeche?.aktualisieren(neu);
+		const offen = alt === pfad;
+		if (offen) {
+			pfad = r.pfad;
+			pdf = null;
+			basis = e.server;
+			const neu = textVon(e);
+			if (neu !== text) {
+				text = gesichert = neu;
+				await tick();
+				flaeche?.aktualisieren(neu);
+			}
 		}
 		await lager.entfernen(alt);
 		liste = await lager.liste();
-		await goto(adresse(r.pfad), { replace: true });
+		if (offen) await goto(adresse(r.pfad), { replace: true });
 		sync = await api.status();
 	}
 
-	async function loeschen() {
-		if (!(await speichern())) throw new Error('Löschen geht erst, wenn die Notiz auf dem Server ist.');
-		const alt = pfad!;
+	async function loeschen(alt: string) {
+		await vorherSenden(alt, 'Löschen');
 		await api.loeschen(alt);
-		pfad = null;
+		const offen = alt === pfad;
+		if (offen) pfad = null;
 		await lager.entfernen(alt);
 		liste = await lager.liste();
-		await goto('/', { replace: true });
+		if (offen) await goto('/', { replace: true });
+		// Den Knopf, von dem aus gelöscht wurde, gibt es nicht mehr.
+		dialog.addEventListener('close', () => listenfeld.focus({ preventScroll: true }), { once: true });
 	}
 
 	/** Beim Abmelden bleibt nichts auf dem Gerät zurück. */
@@ -490,6 +512,22 @@
 	}
 </script>
 
+{#snippet aktion(symbol: Symbolname, label: string, titel: string | undefined, tu: () => void, aus = false)}
+	<button
+		disabled={aus}
+		title={titel}
+		onclick={() => {
+			mehr?.hidePopover();
+			tu();
+		}}
+	>
+		<Symbol name={symbol} />{label}
+	</button>
+{/snippet}
+
+<!-- Beim Drehen des Handys kann aus dem Menü eine Knopfreihe werden. -->
+<svelte:window onresize={() => mehr?.hidePopover()} />
+
 <svelte:head><title>{pfad ? `${name(pfad)} · Lakritzel` : 'Lakritzel'}</title></svelte:head>
 
 <div class={['app', { leiste }]}>
@@ -498,12 +536,16 @@
 			<input type="search" placeholder="Notiz suchen" aria-label="Notiz suchen" bind:value={filter} />
 			<button class="haupt" onclick={() => dialogOeffnen('neu')}>Neu</button>
 		</div>
-		<div class="liste">
+		<div class="liste" bind:this={listenfeld} tabindex="-1">
 			{#each gruppen as [ordner, eintraege] (ordner)}
 				{#if ordner}<h2>{ordner}</h2>{/if}
 				<ul>
 					{#each eintraege as p (p)}
-						<li><a href={adresse(p)} aria-current={p === pfad ? 'page' : undefined} onclick={() => (leiste = false)}>{name(p)}</a></li>
+						<li>
+							<a href={adresse(p)} aria-current={p === pfad ? 'page' : undefined} onclick={() => (leiste = false)}>{name(p)}</a>
+							<button onclick={() => dialogOeffnen('umbenennen', p)} disabled={offline} aria-label="„{name(p)}“ umbenennen" title={offline ? NUR_ONLINE : 'Umbenennen'}><Symbol name="stift" /></button>
+							<button onclick={() => dialogOeffnen('loeschen', p)} disabled={offline} aria-label="„{name(p)}“ löschen" title={offline ? NUR_ONLINE : 'Löschen'}><Symbol name="eimer" /></button>
+						</li>
 					{/each}
 				</ul>
 			{:else}
@@ -531,27 +573,35 @@
 
 	<main>
 		<header>
-			<button class="menue" aria-expanded={leiste} onclick={() => (leiste = !leiste)}>Notizen</button>
+			<button class="menue" aria-label="Notizen" aria-expanded={leiste} onclick={() => (leiste = !leiste)}><Symbol name="menue" />{#if !pfad}Notizen{/if}</button>
 			{#if pfad}
-				<h1 title={pfad}>{name(pfad)}</h1>
-				<span class="stand" aria-live="polite">{stand}</span>
+				<div class="titel">
+					<h1 title={pfad}>{name(pfad)}</h1>
+					<span class="stand" aria-live="polite">{stand}</span>
+				</div>
 				<div class="gruppe" role="group" aria-label="Ansicht">
 					{#each Object.entries(ANSICHTEN) as [wert, label] (wert)}
-						<button class={wert} aria-pressed={ansicht === wert} onclick={() => ansichtWaehlen(wert as Ansicht)}>{label}</button>
+						<button class={wert} aria-label={label} title={label} aria-pressed={ansicht === wert} onclick={() => ansichtWaehlen(wert as Ansicht)}>
+							<Symbol name={wert as Ansicht} /><span>{label}</span>
+						</button>
 					{/each}
 				</div>
-				<div class="aktionen">
+				<button class="mehr" popovertarget="aktionen" aria-label="Präsentieren und exportieren"><Symbol name="mehr" /></button>
+				<div class="aktionen" id="aktionen" popover bind:this={mehr}>
 					{#if praesentation}
-						<button onclick={() => praesentieren('praesentation')} title="Als Folien in einem neuen Tab zeigen">Präsentieren</button>
-						<button onclick={() => praesentieren('praesentation/druck')} title="Folien über den Browser als PDF speichern">Folien-PDF</button>
+						{@render aktion('praesentieren', 'Präsentieren', 'Als Folien in einem neuen Tab zeigen', () => praesentieren('praesentation'))}
+						{@render aktion('drucken', 'Folien-PDF', 'Folien über den Browser als PDF speichern', () => praesentieren('praesentation/druck'))}
 					{/if}
-					<button onclick={() => vorlagen?.oeffnen(text)} disabled={offline} title={offline ? NUR_ONLINE : 'Aussehen des PDFs wählen'}>Vorlage</button>
-					<button onclick={() => exportieren('pdf')} disabled={pdfLaeuft || offline} title={offline ? NUR_ONLINE : pdf?.zustand === 'fertig' ? 'Das PDF ist aktuell' : 'PDF erzeugen und öffnen'}>
-						{pdfLaeuft || pdf?.zustand === 'laeuft' ? 'PDF …' : pdf?.zustand === 'fertig' ? 'PDF ✓' : 'PDF'}
-					</button>
-					<button onclick={() => exportieren('tex')} disabled={pdfLaeuft || offline} title={offline ? NUR_ONLINE : undefined}>TeX</button>
-					<button onclick={() => dialogOeffnen('umbenennen')} disabled={offline} title={offline ? NUR_ONLINE : undefined}>Umbenennen</button>
-					<button onclick={() => dialogOeffnen('loeschen')} disabled={offline} title={offline ? NUR_ONLINE : undefined}>Löschen</button>
+					{@render aktion('vorlage', 'Vorlage', offline ? NUR_ONLINE : 'Aussehen des PDFs wählen', () => vorlagen?.oeffnen(text), offline)}
+					{@render aktion(
+						'pdf',
+						pdfLaeuft || pdf?.zustand === 'laeuft' ? 'PDF …' : pdf?.zustand === 'fertig' ? 'PDF ✓' : 'PDF',
+						offline ? NUR_ONLINE : pdf?.zustand === 'fertig' ? 'Das PDF ist aktuell' : 'PDF erzeugen und öffnen',
+						() => exportieren('pdf'),
+						pdfLaeuft || offline
+					)}
+					{@render aktion('tex', 'TeX', offline ? NUR_ONLINE : undefined, () => exportieren('tex'), pdfLaeuft || offline)}
+					{#if offline}<p>Vorlage, PDF und TeX gehen erst wieder mit Netz.</p>{/if}
 				</div>
 			{/if}
 		</header>
@@ -602,7 +652,7 @@
 			{dialogArt === 'neu' ? 'Neue Notiz' : dialogArt === 'umbenennen' ? 'Notiz umbenennen' : 'Notiz löschen?'}
 		</h2>
 		{#if dialogArt === 'loeschen'}
-			<p>„{pfad}“ verschwindet aus der Liste. Bilder, die nur hier vorkommen, werden mitgelöscht. In der Git-Historie bleibt alles erhalten.</p>
+			<p>„{dialogPfad.replace(/\.md$/i, '')}“ verschwindet aus der Liste. Bilder, die nur hier vorkommen, werden mitgelöscht. In der Git-Historie bleibt alles erhalten.</p>
 		{:else}
 			<label for="dialogname">Name, mit / für Ordner</label>
 			<input id="dialogname" bind:value={dialogName} placeholder="Ordner/Name" required autocomplete="off" />
@@ -684,21 +734,59 @@
 		margin: 0;
 		padding: 0;
 	}
+	.liste:focus {
+		outline: none;
+	}
+	.liste li {
+		display: flex;
+		align-items: center;
+		border-radius: var(--radius);
+	}
+	.liste li:is(:hover, :has([aria-current])) {
+		background: var(--color-bg);
+	}
 	.liste a {
-		display: block;
+		flex: 1;
+		min-width: 0;
 		padding: var(--space-2);
 		border-radius: var(--radius);
 		color: inherit;
 		text-decoration: none;
 		overflow-wrap: anywhere;
 	}
-	.liste a:hover {
-		background: var(--color-bg);
-	}
 	.liste a[aria-current] {
-		background: var(--color-bg);
 		color: var(--color-primary);
 		font-weight: 700;
+	}
+	.liste button {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 2rem;
+		min-height: 2rem;
+		padding: 0;
+		border-color: transparent;
+		background: none;
+		color: var(--color-muted);
+	}
+	.liste button:hover:not(:disabled) {
+		border-color: transparent;
+		color: var(--color-primary);
+	}
+	.liste button:last-child:hover:not(:disabled) {
+		color: var(--color-danger);
+	}
+	/* Mit der Maus reicht es, wenn die Knöpfe an der Zeile erscheinen, um die es geht. */
+	@media (hover: hover) and (min-width: 801px) {
+		.liste li:not(:hover, :focus-within, :has([aria-current])) button {
+			opacity: 0;
+		}
+	}
+	@media (hover: none), (max-width: 800px) {
+		.liste button {
+			width: 2.75rem;
+			min-height: 2.75rem;
+		}
 	}
 	.leer {
 		color: var(--color-muted);
@@ -725,22 +813,43 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.stand {
+	.titel {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-3);
+		min-width: 0;
 		margin-right: auto;
+	}
+	.stand {
+		flex: none;
 		color: var(--color-muted);
 		font-size: 0.9rem;
 	}
 	.menue,
+	.mehr,
 	.schleier {
 		display: none;
 	}
-	.gruppe,
-	.aktionen {
-		display: flex;
-		gap: var(--space-2);
-	}
 	.gruppe {
-		gap: 0;
+		display: flex;
+	}
+	@media (min-width: 801px) {
+		/* Hebt auf, was der Browser einem geschlossenen Popover mitgibt. */
+		.aktionen {
+			display: flex;
+			position: static;
+			gap: var(--space-2);
+			margin: 0;
+			padding: 0;
+			border: 0;
+			overflow: visible;
+			background: none;
+			color: inherit;
+		}
+		.aktionen p,
+		header :is(.gruppe, .aktionen) :global(svg) {
+			display: none;
+		}
 	}
 	.gruppe button {
 		border-radius: 0;
@@ -832,30 +941,65 @@
 			border: 0;
 			border-radius: 0;
 		}
-		.menue {
-			display: block;
-		}
 		header {
+			flex-wrap: nowrap;
+			gap: var(--space-2);
 			padding: var(--space-2);
 		}
-		h1 {
+		.menue,
+		.mehr,
+		.gruppe button {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: var(--space-2);
+			flex: none;
+			min-width: 2.75rem;
+			min-height: 2.75rem;
+			padding: 0 var(--space-2);
+		}
+		.menue,
+		.mehr {
+			border-color: transparent;
+		}
+		.titel {
 			flex: 1;
-			min-width: 0;
+			flex-direction: column;
+			align-items: stretch;
+			gap: 0;
+			line-height: 1.3;
 		}
 		.stand {
-			margin: 0;
+			font-size: 0.875rem;
 		}
-		.gruppe .beides {
+		.gruppe .beides,
+		.gruppe span {
 			display: none;
 		}
-		.gruppe,
 		.aktionen {
-			overflow-x: auto;
+			inset: 3.75rem var(--space-2) auto auto;
+			width: 14rem;
+			margin: 0;
+			padding: var(--space-1);
+			border: 1px solid var(--color-border);
+			border-radius: var(--radius);
+			background: var(--color-bg);
+			color: inherit;
+			box-shadow: 0 6px 20px rgb(30 20 10 / 0.25);
 		}
-		.aktionen button,
-		.gruppe button {
-			padding: 0 var(--space-2);
-			font-size: 0.95rem;
+		.aktionen button {
+			display: flex;
+			align-items: center;
+			gap: var(--space-3);
+			width: 100%;
+			min-height: 2.75rem;
+			border-color: transparent;
+		}
+		.aktionen p {
+			margin: 0;
+			padding: var(--space-2) var(--space-3);
+			color: var(--color-muted);
+			font-size: 0.9rem;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

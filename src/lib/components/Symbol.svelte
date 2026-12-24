@@ -1,0 +1,31 @@
+<script lang="ts" module>
+	const PFADE = {
+		menue: 'M4 6h16M4 12h16M4 18h16',
+		mehr: 'M12 5h.01M12 12h.01M12 19h.01',
+		stift: 'M4 20h4L19 9l-4-4L4 16zM12.5 7.5l4 4',
+		eimer: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
+		kritzeln: 'M3 16C6 5 10 4 9.5 10c-.5 5-2 8 .5 8 3 0 3-7 5.5-7 2 0 0 5 2 5 1.2 0 2-.8 3.5-2',
+		beides: 'M3 5h18v14H3zM12 5v14',
+		text: 'M3 17V7l4 5 4-5v10M17.5 7v10M14 13.5l3.5 3.5 3.5-3.5',
+		praesentieren: 'M7 4.5 19 12 7 19.5z',
+		drucken: 'M7 8V3h10v5M7 17H4V8h16v9h-3M7 13h10v8H7z',
+		vorlage: 'M4 4h16v16H4zM4 9h16M10 9v11',
+		pdf: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
+		tex: 'M6 3h8l4 4v14H6zM14 3v4h4M10.5 11 8.5 13.5l2 2.5M13.5 11l2 2.5-2 2.5'
+	};
+	export type Symbolname = keyof typeof PFADE;
+</script>
+
+<script lang="ts">
+	let { name }: { name: Symbolname } = $props();
+</script>
+
+<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width={name === 'mehr' ? 3 : 2} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+	<path d={PFADE[name]} />
+</svg>
+
+<style>
+	svg {
+		flex: none;
+	}
+</style>

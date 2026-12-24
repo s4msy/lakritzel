@@ -65,6 +65,8 @@ fontsize: 12pt
 | Beides | Markdown links, Kritzeln rechts. Beide Seiten sind bearbeitbar und folgen einander. |
 | Markdown | Nur der Quelltext |
 
+Umbenennen (Stift) und Löschen (Mülleimer) stehen in der Notizliste neben jeder Notiz, mit der Maus erscheinen sie beim Überfahren. Am Handy stecken Präsentieren, Vorlage, PDF und TeX im Menü ⋮ oben rechts.
+
 In „Beides“ rollen beide Seiten gemeinsam, egal auf welcher du scrollst. Die Werkzeugleiste wirkt dort, wo zuletzt geschrieben wurde. In Tabellen, Links, Formeln und Codeblöcken erscheinen unten passende Werkzeuge. Links öffnen sich mit Strg+Klick. Wer Markdown kennt, tippt es im Kritzeln einfach: `# `, `- `, `[ ] `, `**fett**` und `$x^2$` werden sofort umgesetzt.
 
 Bilder kommen über den Bild-Knopf, per Ziehen oder mit Strg+V in die Notiz. Sie landen im Ordner `images` des Notiz-Repos, der mit dem ersten Bild entsteht. Damit sie auch ins PDF kommen, wird alles zu PNG oder JPG, animierte GIFs werden also zum Standbild. Fotos werden auf 2560 Pixel verkleinert und verlieren Aufnahmedaten wie den Standort. Ein Klick auf ein Bild zeigt unten Knöpfe für Breite, Beschreibung und Austausch. Die Breite steht als `{width=50%}` hinter dem Bild und gilt auch in Folien und PDF. Mit einer Notiz verschwinden auch ihre Bilder aus `images`, sofern keine andere Notiz sie verwendet. Löschst du nur das Bild aus dem Text, bleibt die Datei im Repo liegen.
