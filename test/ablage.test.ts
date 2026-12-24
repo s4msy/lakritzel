@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { beforeEach, expect, test } from 'vitest';
@@ -159,4 +159,22 @@ test('Bilder landen in images, doppelte nur einmal, und ziehen beim Umbenennen m
 	const b = await neu('b');
 	await b.abgleichen();
 	expect(await b.datei('images/Groesse-Mass.png')).toContain('images');
+});
+
+test('Mit der Notiz gehen nur ihre eigenen Bilder aus images', async () => {
+	const a = await neu('a');
+	const png = (s: string) => Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from(s)]);
+	for (const n of ['nur', 'geteilt', 'latex', 'fremd']) await a.bildAblegen(`${n}.png`, png(n));
+	mkdirSync(path.join(a.ordner, 'fotos'));
+	writeFileSync(path.join(a.ordner, 'fotos/alt.png'), 'x');
+	const bilder = ['nur', 'geteilt', 'latex'].map((n) => `![](../images/${n}.png){width=50%}`).join('\n');
+	await a.speichern('tief/n.md', `${bilder}\n![](../fotos/alt.png) ![](../images/fehlt.png)`, null);
+	await a.speichern('b.md', '![x](images/geteilt.png)', null);
+	await a.speichern('c.md', '\\includegraphics{images/latex}', null);
+	await a.loeschen('tief/n.md');
+	expect(readdirSync(path.join(a.ordner, 'images')).sort()).toEqual(['fremd.png', 'geteilt.png', 'latex.png']);
+	expect(existsSync(path.join(a.ordner, 'fotos/alt.png'))).toBe(true);
+	await a.loeschen('b.md');
+	expect(readdirSync(path.join(a.ordner, 'images')).sort()).toEqual(['fremd.png', 'latex.png']);
+	await expect(a.loeschen('b.md')).rejects.toThrow('nicht gefunden');
 });

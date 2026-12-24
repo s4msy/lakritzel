@@ -4,6 +4,7 @@ import { access, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from '
 import path from 'node:path';
 import type { SpeicherErgebnis, SyncStatus } from '#lib/typen.ts';
 import { BILDORDNER } from '#lib/constants.ts';
+import { einbindungen } from './einbindungen.ts';
 import { bildname, innerhalb, pruefeNotizPfad, PfadFehler, pruefePfad } from './pfade.ts';
 import { schloss } from './schloss.ts';
 
@@ -209,11 +210,37 @@ export class Ablage {
 		});
 	}
 
+	/** Hochgeladene Bilder einer Notiz, die in keiner anderen Datei der Ablage vorkommen. */
+	async #eigeneBilder(rel: string, inhalt: string): Promise<string[]> {
+		const bilder = (await einbindungen(this.ordner, rel, inhalt))
+			.map((e) => e.pfad)
+			.filter((p) => p.startsWith(`${BILDORDNER}/`) && /\.(?:png|jpe?g)$/i.test(p));
+		if (!bilder.length) return [];
+		const offen = new Set(bilder);
+		const dateien = await readdir(this.ordner, { recursive: true, withFileTypes: true });
+		for (const d of dateien) {
+			const p = path.relative(this.ordner, path.join(d.parentPath, d.name));
+			if (!d.isFile() || p === rel || p.split(path.sep).includes('.git') || !/\.(?:md|markdown|tex|sty|cls|html?)$/i.test(p)) continue;
+			// Im Zweifel behalten: Schon der bloße Dateiname zählt als Verwendung.
+			const text = (await readFile(path.join(this.ordner, p), 'utf8')).normalize('NFC');
+			for (const bild of offen) {
+				const name = path.posix.basename(bild);
+				const ohne = name.replace(/\.[^.]+$/, '');
+				if ([name, encodeURIComponent(name), `/${ohne}}`].some((n) => text.includes(n))) offen.delete(bild);
+			}
+		}
+		return [...offen];
+	}
+
+	/** Löscht eine Notiz und die Bilder, die nur sie verwendet hat. */
 	loeschen(rel: string) {
 		return this.#dateien(async () => {
-			const ziel = await innerhalb(this.ordner, pruefeNotizPfad(rel));
-			if (!(await existiert(ziel))) throw new NichtGefunden('Notiz nicht gefunden');
+			const p = pruefeNotizPfad(rel);
+			const ziel = await innerhalb(this.ordner, p);
+			const { inhalt } = await this.lesen(p);
+			const bilder = await this.#eigeneBilder(p, inhalt);
 			await rm(ziel);
+			for (const b of bilder) await rm(await innerhalb(this.ordner, b), { force: true });
 			this.#vergissKonflikt(rel);
 		});
 	}

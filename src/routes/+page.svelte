@@ -474,7 +474,7 @@
 			{dialogArt === 'neu' ? 'Neue Notiz' : dialogArt === 'umbenennen' ? 'Notiz umbenennen' : 'Notiz löschen?'}
 		</h2>
 		{#if dialogArt === 'loeschen'}
-			<p>„{pfad}“ verschwindet aus der Liste. In der Git-Historie bleibt die Notiz erhalten.</p>
+			<p>„{pfad}“ verschwindet aus der Liste. Bilder, die nur hier vorkommen, werden mitgelöscht. In der Git-Historie bleibt alles erhalten.</p>
 		{:else}
 			<label for="dialogname">Name, mit / für Ordner</label>
 			<input id="dialogname" bind:value={dialogName} placeholder="Ordner/Name" required autocomplete="off" />
