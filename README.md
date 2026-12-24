@@ -55,12 +55,34 @@ fontsize: 12pt
 ---
 ```
 
+## Präsentieren
+
+„Präsentieren“ zeigt die Notiz als Folien. Eine Zeile `---` mit Leerzeile davor beginnt eine neue Folie. Ohne solche Zeilen wird an `#` und `##` geteilt, jede Notiz lässt sich also zeigen. Zu lange Folien verkleinern sich, bis alles passt. Änderungen im Editor erscheinen nach einigen Sekunden.
+
+| Taste | Wirkung |
+|---|---|
+| → ↓ Leertaste, Bild ab, Klick | weiter |
+| ← ↑ Bild auf, Klick links | zurück |
+| Zahl und Eingabe | zu dieser Folie |
+| F, O, S | Vollbild, Übersicht, Sprecheransicht |
+| B oder . | Bild schwarz |
+
+Die Sprecheransicht zeigt Notizen, nächste Folie und Uhr. Beide Fenster müssen im selben Browser offen sein. „Als PDF“ druckt die Folien über den Browser, am besten mit Chrome oder Edge.
+
+Folien aus HedgeDoc laufen weiter:
+
+- `Note:` am Zeilenanfang: Rest der Folie steht nur in der Sprecheransicht.
+- `<!-- .element: class="fragment" -->`: Element erscheint erst beim Weiterblättern. Für alle Listen geht es kürzer mit `schrittweise: true` im Kopfbereich.
+- `<!-- .slide: data-background="#7a2f14" -->`: Hintergrund, auch ein Bild.
+- `----`: gilt als normale nächste Folie, es gibt kein Blättern nach unten.
+- `theme` und `transition` aus `slideOptions` haben keine Wirkung.
+
 ## Grenzen dieser Version
 
 - Mermaid-Diagramme erscheinen in der Vorschau, im PDF steht ihr Quelltext.
 - SVG-, WebP- und Netz-Bilder kommen nicht ins PDF. PNG, JPG und PDF funktionieren.
 - Bilder lassen sich noch nicht hochladen, nur aus dem Repo einbinden.
-- Keine Offline-Bearbeitung, keine Folien, kein PMD-Export.
+- Keine Offline-Bearbeitung, kein PMD-Export.
 - Ein Konto. TeX in Notizen kann Dateien des Containers lesen, also nur eigene Notizen ins Repo lassen.
 
 ## Entwickeln

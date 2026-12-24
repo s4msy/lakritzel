@@ -278,6 +278,16 @@
 		}
 	}
 
+	async function praesentieren() {
+		const p = pfad!;
+		// Wie beim PDF: Das Fenster muss direkt beim Klick aufgehen.
+		const fenster = window.open('', '_blank');
+		if (!(await speichern())) return fenster?.close();
+		const url = `/praesentation?notiz=${encodeURIComponent(p)}`;
+		if (fenster) fenster.location.href = url;
+		else location.href = url;
+	}
+
 	/* ---------- Anlegen, umbenennen, löschen ---------- */
 
 	function dialogOeffnen(art: typeof dialogArt) {
@@ -377,6 +387,7 @@
 					{/each}
 				</div>
 				<div class="aktionen">
+					<button onclick={praesentieren} title="Als Folien in einem neuen Tab zeigen">Präsentieren</button>
 					<button onclick={() => exportieren('pdf')} disabled={pdfLaeuft} title={pdf?.zustand === 'fertig' ? 'Das PDF ist aktuell' : 'PDF erzeugen und öffnen'}>
 						{pdfLaeuft || pdf?.zustand === 'laeuft' ? 'PDF …' : pdf?.zustand === 'fertig' ? 'PDF ✓' : 'PDF'}
 					</button>

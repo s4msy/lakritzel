@@ -1,40 +1,17 @@
 <script lang="ts">
 	import 'katex/dist/katex.min.css';
+	import { zeichneDiagramme } from '#lib/diagramme.ts';
 	import { rendern } from '#lib/markdown.ts';
 
 	let { text, pfad, dunkel }: { text: string; pfad: string; dunkel: boolean } = $props();
 
 	let halter: HTMLDivElement;
-	let nummer = 0;
-	const bilder = new Map<string, string>();
 	const html = $derived(rendern(text, pfad));
 
 	$effect(() => {
 		void html;
-		void zeichne(dunkel);
+		void zeichneDiagramme(halter, dunkel);
 	});
-
-	/** Mermaid wird erst geladen, wenn eine Notiz ein Diagramm enthält. */
-	async function zeichne(dunkel: boolean) {
-		const quellen = [...halter.querySelectorAll<HTMLElement>('pre.mermaid-quelle')];
-		if (!quellen.length) return;
-		const { default: mermaid } = await import('mermaid');
-		mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dunkel ? 'dark' : 'neutral', fontFamily: 'inherit' });
-		for (const pre of quellen) {
-			if (!pre.isConnected) return;
-			const quelle = (pre.dataset.quelle ??= pre.textContent ?? '');
-			const id = `${dunkel}\0${quelle}`;
-			try {
-				if (!bilder.has(id)) bilder.set(id, (await mermaid.render(`mermaid-${++nummer}`, quelle)).svg);
-				pre.innerHTML = bilder.get(id)!;
-				pre.classList.add('gezeichnet');
-			} catch (e) {
-				document.getElementById(`dmermaid-${nummer}`)?.remove();
-				pre.title = `Diagramm fehlerhaft: ${(e as Error).message}`;
-				pre.classList.add('fehlerhaft');
-			}
-		}
-	}
 
 	/** Rollt zum Block, der die Quellzeile enthält. */
 	export function zeige(zeile: number) {

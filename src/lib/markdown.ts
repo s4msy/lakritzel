@@ -1,8 +1,9 @@
 import katex from 'katex';
 import MarkdownItKlasse, { type MarkdownIt } from 'markdown-it';
 import fussnoten from 'markdown-it-footnote';
+import { kommentare } from './kommentare.ts';
 
-const KOPF = /^---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
+export const KOPF = /^---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
 
 const formel = (tex: string, gross: boolean) =>
 	katex.renderToString(tex, { displayMode: gross, throwOnError: false, trust: false, strict: false });
@@ -102,10 +103,11 @@ function zeilen(md: MarkdownIt) {
 	});
 }
 
-const md = new MarkdownItKlasse({ html: false, linkify: true, typographer: true, quotes: '„“‚‘' })
+export const md = new MarkdownItKlasse({ html: false, linkify: true, typographer: true, quotes: '„“‚‘' })
 	.use(fussnoten)
 	.use(mathe)
 	.use(aufgaben)
+	.use(kommentare)
 	.use(zeilen);
 
 const codeblock = md.renderer.rules.fence!;
@@ -135,7 +137,8 @@ md.renderer.rules.image = (tokens, i, o, env, self) => {
 	const lokal = relativ(String(env?.pfad ?? ''), String(t.attrGet('src') ?? ''));
 	if (lokal !== null) t.attrSet('src', `/files/${alsUrl(lokal)}`);
 	t.attrSet('alt', self.renderInlineAsText(t.children ?? [], o, env));
-	t.attrSet('loading', 'lazy');
+	// Folien brauchen ihre Bilder sofort, auch für den Druck.
+	if (!env?.folie) t.attrSet('loading', 'lazy');
 	return self.renderToken(tokens, i, o);
 };
 
@@ -143,8 +146,11 @@ md.renderer.rules.link_open = (tokens, i, o, env, self) => {
 	const t = tokens[i];
 	const href = String(t.attrGet('href') ?? '');
 	const lokal = relativ(String(env?.pfad ?? ''), href);
-	if (lokal?.toLowerCase().endsWith('.md')) t.attrSet('href', `/?notiz=${encodeURIComponent(lokal)}`);
-	else if (!href.startsWith('#')) {
+	if (lokal?.toLowerCase().endsWith('.md')) {
+		t.attrSet('href', `/?notiz=${encodeURIComponent(lokal)}`);
+		// Ein Klick darf den Vortrag nicht beenden.
+		if (env?.folie) t.attrSet('target', '_blank');
+	} else if (!href.startsWith('#')) {
 		if (lokal !== null) t.attrSet('href', `/files/${alsUrl(lokal)}`);
 		t.attrSet('target', '_blank');
 		t.attrSet('rel', 'noopener noreferrer');

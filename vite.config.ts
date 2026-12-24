@@ -26,5 +26,6 @@ export default defineConfig({
 			}
 		})
 	],
-	build: { chunkSizeWarningLimit: 1500 }
+	// Ohne die Angabe löst Vite light-dark() schon an :root auf. Folien mit eigener Farbe brauchen es am Element.
+	build: { cssTarget: ['chrome123', 'firefox120', 'safari17.5'], chunkSizeWarningLimit: 1500 }
 });
