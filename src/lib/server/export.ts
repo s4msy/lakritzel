@@ -1,13 +1,13 @@
-import { spawn } from 'node:child_process';
-import { access, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ExportStatus } from '#lib/typen.ts';
 import { hash, NichtGefunden, type Ablage } from './ablage.ts';
+import { einbindungen, type Einbindung } from './einbindungen.ts';
+import { SatzFehler, setze } from './satz.ts';
 import { schloss } from './schloss.ts';
 
 /** Erhöhen, wenn sich Vorlage oder Aufruf ändern: dann entstehen alle Exporte neu. */
-const VORLAGE = 1;
+const VORLAGE = 2;
 
 /** Gleiche Regeln wie in der Vorschau: Listen und Überschriften brauchen keine Leerzeile davor. */
 const FORMAT =
@@ -31,34 +31,6 @@ interface Ergebnis {
 }
 
 export class ExportFehler extends Error {}
-
-function starte(befehl: string, args: string[], cwd: string, extra: NodeJS.ProcessEnv = {}) {
-	return new Promise<{ code: number; ausgabe: string }>((ok, fehler) => {
-		// Bewusst ohne process.env: TeX-Code aus Notizen soll keine Zugangsdaten sehen.
-		const env = { PATH: process.env.PATH, HOME: process.env.HOME, LANG: 'C.UTF-8', ...extra } as NodeJS.ProcessEnv;
-		const p = spawn(befehl, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
-		let ausgabe = '';
-		const sammeln = (d: Buffer) => (ausgabe = (ausgabe + d).slice(-200_000));
-		p.stdout.on('data', sammeln);
-		p.stderr.on('data', sammeln);
-		const wecker = setTimeout(() => {
-			ausgabe += '\nAbgebrochen: Der Export hat länger als 2 Minuten gedauert.';
-			try {
-				process.kill(-p.pid!, 'SIGKILL');
-			} catch {
-				/* schon beendet */
-			}
-		}, 120_000);
-		p.on('error', (e) => {
-			clearTimeout(wecker);
-			fehler(new ExportFehler(`${befehl} lässt sich nicht starten: ${e.message}`));
-		});
-		p.on('close', (code) => {
-			clearTimeout(wecker);
-			ok({ code: code ?? 1, ausgabe });
-		});
-	});
-}
 
 /** Eine einzelne H1 ganz oben ist der Titel, sofern der Kopfbereich keinen nennt. */
 export function ersteZeileIstTitel(text: string): boolean {
@@ -86,34 +58,26 @@ export function texFehler(log: string): string | null {
 export class Exporter {
 	readonly #ablage: Ablage;
 	readonly #ordner: string;
+	readonly #socket: string;
 	readonly #reihe = schloss();
 	readonly #laufend = new Map<string, Promise<Ergebnis>>();
 	readonly #timer = new Map<string, NodeJS.Timeout>();
 
-	constructor(ablage: Ablage, ordner: string) {
+	constructor(ablage: Ablage, ordner: string, socket: string) {
 		this.#ablage = ablage;
 		this.#ordner = ordner;
+		this.#socket = socket;
 	}
 
 	#ziel(rel: string) {
 		return path.join(this.#ordner, hash(rel).slice(0, 32));
 	}
 
-	/** Inhalt und eingebundene lokale Bilder bestimmen, ob ein Export noch gilt. */
-	async #schluessel(rel: string, inhalt: string) {
-		const teile = [String(VORLAGE), inhalt];
-		for (const [, ziel] of inhalt.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)/g)) {
-			if (/^[a-z]+:/i.test(ziel)) continue;
-			let bild = ziel;
-			try {
-				bild = decodeURIComponent(ziel);
-			} catch {
-				/* wörtlich nehmen */
-			}
-			const info = await stat(path.resolve(this.#ablage.ordner, path.dirname(rel), bild)).catch(() => null);
-			teile.push(`${bild}:${info?.mtimeMs}:${info?.size}`);
-		}
-		return hash(teile.join('\0'));
+	/** Inhalt und eingebundene Dateien bestimmen, ob ein Export noch gilt. */
+	async #stand(rel: string, inhalt: string) {
+		const dateien = await einbindungen(this.#ablage.ordner, rel, inhalt);
+		const schluessel = hash([String(VORLAGE), inhalt, ...dateien.map((d) => `${d.pfad}:${d.stand}`)].join('\0'));
+		return { schluessel, dateien };
 	}
 
 	async #vorhanden(rel: string): Promise<Ergebnis | null> {
@@ -126,7 +90,7 @@ export class Exporter {
 
 	async status(rel: string): Promise<ExportStatus> {
 		const { inhalt } = await this.#ablage.lesen(rel);
-		const schluessel = await this.#schluessel(rel, inhalt);
+		const { schluessel } = await this.#stand(rel, inhalt);
 		if (this.#laufend.has(`${rel}\0${schluessel}`)) return { zustand: 'laeuft', meldung: null };
 		const da = await this.#vorhanden(rel);
 		if (da?.schluessel !== schluessel) return { zustand: 'fehlt', meldung: null };
@@ -165,62 +129,52 @@ export class Exporter {
 
 	async bauen(rel: string): Promise<Ergebnis> {
 		const { inhalt } = await this.#ablage.lesen(rel);
-		const schluessel = await this.#schluessel(rel, inhalt);
+		const { schluessel, dateien } = await this.#stand(rel, inhalt);
 		const id = `${rel}\0${schluessel}`;
 		const laeuft = this.#laufend.get(id);
 		if (laeuft) return laeuft;
 		const da = await this.#vorhanden(rel);
 		if (da?.schluessel === schluessel) return da;
-		const lauf = this.#reihe(() => this.#erzeugen(rel, inhalt, schluessel)).finally(() => this.#laufend.delete(id));
+		const lauf = this.#reihe(() => this.#erzeugen(rel, inhalt, schluessel, dateien)).finally(() => this.#laufend.delete(id));
 		this.#laufend.set(id, lauf);
 		return lauf;
 	}
 
-	async #erzeugen(rel: string, inhalt: string, schluessel: string): Promise<Ergebnis> {
-		const bau = await mkdtemp(path.join(tmpdir(), 'notiz-'));
-		try {
-			await writeFile(path.join(bau, 'notiz.md'), inhalt);
-			await writeFile(path.join(bau, 'vorgaben.json'), JSON.stringify(VORGABEN));
-			const pandoc = await starte(
-				'pandoc',
-				[
-					'notiz.md', '-f', FORMAT, '-t', 'latex', '-s', '-o', 'notiz.tex',
-					'--pdf-engine=lualatex', '--metadata-file=vorgaben.json',
-					...(ersteZeileIstTitel(inhalt) ? ['--shift-heading-level-by=-1'] : [])
-				],
-				bau
-			);
-			let ergebnis: Ergebnis;
-			if (pandoc.code !== 0) {
-				ergebnis = { schluessel, pdf: false, meldung: pandoc.ausgabe.trim().slice(0, 2000) || 'Pandoc ist fehlgeschlagen' };
-			} else {
-				const notizOrdner = path.resolve(this.#ablage.ordner, path.dirname(rel));
-				const tex = await starte(
-					'latexmk',
-					['-norc', '-lualatex', '-f', '-interaction=nonstopmode', '-file-line-error', '-no-shell-escape', 'notiz.tex'],
-					bau,
-					{ TEXINPUTS: `.:${notizOrdner}:${path.resolve(this.#ablage.ordner)}:`, max_print_line: '1000' }
-				);
-				const pdf = await access(path.join(bau, 'notiz.pdf')).then(() => true, () => false);
-				const log = await readFile(path.join(bau, 'notiz.log'), 'utf8').catch(() => tex.ausgabe);
-				const meldung = texFehler(log) ?? (pdf ? null : tex.ausgabe.trim().slice(-1500) || 'LaTeX ist fehlgeschlagen');
-				ergebnis = { schluessel, pdf, meldung };
-			}
-			await writeFile(path.join(bau, 'status.json'), JSON.stringify(ergebnis));
-			await this.#ablegen(bau, this.#ziel(rel));
-			return ergebnis;
-		} finally {
-			await rm(bau, { recursive: true, force: true });
-		}
+	async #erzeugen(rel: string, inhalt: string, schluessel: string, dateien: Einbindung[]): Promise<Ergebnis> {
+		const satz = await setze(this.#socket, {
+			markdown: inhalt,
+			format: FORMAT,
+			vorgaben: VORGABEN,
+			anheben: ersteZeileIstTitel(inhalt),
+			ordner: path.posix.dirname(rel),
+			dateien: await Promise.all(
+				dateien.map(async (d) => ({ pfad: d.pfad, inhalt: (await readFile(d.quelle)).toString('base64') }))
+			)
+		}).catch((e) => {
+			// Nicht als Ergebnis ablegen: Beim nächsten Versuch kann der Dienst wieder da sein.
+			if (e instanceof SatzFehler) throw new ExportFehler(e.message);
+			throw e;
+		});
+		const ende = satz.log.trim();
+		const meldung =
+			satz.tex === null
+				? ende.slice(0, 2000) || 'Pandoc ist fehlgeschlagen'
+				: (texFehler(satz.log) ?? (satz.pdf ? null : ende.slice(-1500) || 'LaTeX ist fehlgeschlagen'));
+		const ergebnis: Ergebnis = { schluessel, pdf: satz.pdf !== null, meldung };
+		await this.#ablegen(this.#ziel(rel), {
+			'notiz.tex': satz.tex,
+			'notiz.pdf': satz.pdf === null ? null : Buffer.from(satz.pdf, 'base64'),
+			'status.json': JSON.stringify(ergebnis)
+		});
+		return ergebnis;
 	}
 
-	async #ablegen(bau: string, ziel: string) {
+	async #ablegen(ziel: string, dateien: Record<string, string | Buffer | null>) {
 		const neu = `${ziel}.neu`;
 		await rm(neu, { recursive: true, force: true });
 		await mkdir(neu, { recursive: true });
-		for (const name of ['notiz.tex', 'notiz.pdf', 'status.json']) {
-			const daten = await readFile(path.join(bau, name)).catch(() => null);
-			if (daten) await writeFile(path.join(neu, name), daten);
+		for (const [name, daten] of Object.entries(dateien)) {
+			if (daten !== null) await writeFile(path.join(neu, name), daten);
 		}
 		await rm(ziel, { recursive: true, force: true });
 		await rename(neu, ziel);

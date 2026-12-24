@@ -8,21 +8,40 @@ RUN ADMIN_PASSWORD_HASH='$2b$12$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
     SESSION_SECRET=nur-fuer-den-build-nur-fuer-den-build \
     npm run build && npm prune --omit=dev
 
-FROM node:26-trixie-slim AS runner
+# Satzdienst: Pandoc und LaTeX, sonst nichts. Läuft ohne Netz und ohne Zugangsdaten.
+FROM node:26-trixie-slim AS satz
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates git tini pandoc latexmk lmodern \
+      tini pandoc latexmk lmodern \
       texlive-luatex texlive-latex-recommended texlive-latex-extra \
       texlive-fonts-recommended texlive-lang-german \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /satz
+COPY satz/ ./
+# Schriftverzeichnis von LuaTeX schon jetzt anlegen, sonst dauert jedes PDF sehr lange.
+# Es gehört root und ist im Betrieb nur lesbar.
+RUN export TEXMFVAR=/var/lib/texmf && luaotfload-tool --update --quiet \
+    && cd /tmp && printf '%s' '\documentclass{scrartcl}\usepackage{fontspec}\begin{document}\section{A}a \textbf{b} \emph{c} \textbf{\emph{d}} \texttt{e \textbf{f}} \textsf{g} \textsc{h}\end{document}' > warm.tex \
+    && lualatex -interaction=batchmode warm.tex && rm -f /tmp/warm.* \
+    && chmod -R a+rX /var/lib/texmf \
+    && mkdir -p /run/satz && chown node:node /run/satz
+USER node
+ENV NODE_ENV=production SATZ_SOCKET=/run/satz/satz.sock
+VOLUME /run/satz
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=15s \
+  CMD ["node", "-e", "require('http').get({socketPath:process.env.SATZ_SOCKET},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+ENTRYPOINT ["tini", "--"]
+CMD ["node", "server.ts"]
+
+FROM node:26-trixie-slim AS app
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git tini \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=builder /app/build ./build
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./
-RUN mkdir -p /data && chown node:node /data
+RUN mkdir -p /data /run/satz && chown node:node /data /run/satz
 USER node
-# Schriftcache von LuaTeX schon jetzt anlegen, sonst dauert das erste PDF sehr lange.
-RUN luaotfload-tool --update --quiet
-ENV NODE_ENV=production DATA_DIR=/data BODY_SIZE_LIMIT=10M
+ENV NODE_ENV=production DATA_DIR=/data SATZ_SOCKET=/run/satz/satz.sock BODY_SIZE_LIMIT=10M
 VOLUME /data
 EXPOSE 3000
 ENTRYPOINT ["tini", "--"]

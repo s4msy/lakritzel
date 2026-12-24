@@ -1,18 +1,19 @@
 {
   "name": "lakritzel",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "imports": {
     "#lib/*": "./src/lib/*"
   },
   "engines": {
-    "node": ">=22.17"
+    "node": ">=22.18"
   },
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
     "start": "node build",
+    "satz": "node satz/server.ts",
     "sync": "svelte-kit sync",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run"

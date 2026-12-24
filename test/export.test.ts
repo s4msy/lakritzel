@@ -1,12 +1,14 @@
-import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test } from 'vitest';
 import { Ablage } from '#lib/server/ablage.ts';
+import { einbindungen } from '#lib/server/einbindungen.ts';
 import { ersteZeileIstTitel, Exporter, ExportFehler } from '#lib/server/export.ts';
 
 let ablage: Ablage;
+let dienst: ChildProcess;
 let exporter: Exporter;
 const pdfText = (p: string) => execFileSync('pdftotext', ['-layout', p, '-']).toString();
 
@@ -17,8 +19,15 @@ beforeAll(async () => {
 		benutzer: '', token: '', autorName: 't', autorEmail: 't@t'
 	});
 	await ablage.starten();
-	exporter = new Exporter(ablage, path.join(basis, 'export'));
+	const socket = path.join(basis, 'satz.sock');
+	dienst = spawn(process.execPath, ['satz/server.ts'], {
+		env: { PATH: process.env.PATH, HOME: process.env.HOME, SATZ_SOCKET: socket },
+		stdio: ['ignore', 'pipe', 'inherit']
+	});
+	await new Promise((ok) => dienst.stdout!.once('data', ok));
+	exporter = new Exporter(ablage, path.join(basis, 'export'), socket);
 });
+afterAll(() => void dienst?.kill());
 
 test('Titel wird nur aus einer einzelnen H1 am Anfang abgeleitet', () => {
 	expect(ersteZeileIstTitel('# Titel\n\n## A')).toBe(true);
@@ -68,3 +77,24 @@ test('TeX in Notizen sieht keine Zugangsdaten und startet keine Programme', asyn
 	expect(text).not.toContain('geheim');
 	expect(() => readFileSync('/tmp/notiz-ausbruch')).toThrow();
 }, 120_000);
+
+test('Nur genannte Dateien erlaubter Art gehen an den Satzdienst', async () => {
+	mkdirSync(path.join(ablage.ordner, 'e/teile'), { recursive: true });
+	const schreibe = (p: string, t: string) => writeFileSync(path.join(ablage.ordner, p), t);
+	schreibe('e/teile/a.tex', '\\input{teile/b}');
+	schreibe('e/teile/b.tex', 'b');
+	schreibe('oben.png', 'x');
+	schreibe('e/privat.md', 'geheim');
+	schreibe('e/ungenannt.png', 'x');
+	symlinkSync('/etc/hostname', path.join(ablage.ordner, 'e/raus.tex'));
+	symlinkSync('privat.md', path.join(ablage.ordner, 'e/tarnung.tex'));
+	const text = '![a](../oben.png) \\input{teile/a} \\input{privat.md} \\input{raus} \\input{tarnung} ![x](../../../etc/passwd) \\input{../.git/config}';
+	expect((await einbindungen(ablage.ordner, 'e/n.md', text)).map((d) => d.pfad)).toEqual(['e/teile/a.tex', 'e/teile/b.tex', 'oben.png']);
+});
+
+test('Ohne Satzdienst kommt eine klare Meldung und später klappt es wieder', async () => {
+	await ablage.speichern('aus.md', 'Text', null);
+	const ohne = new Exporter(ablage, mkdtempSync(path.join(tmpdir(), 'ohne-')), '/gibt/es/nicht.sock');
+	await expect(ohne.holen('aus.md', 'pdf')).rejects.toThrow('LaTeX-Dienst läuft nicht');
+	expect((await ohne.status('aus.md')).zustand).toBe('fehlt');
+});

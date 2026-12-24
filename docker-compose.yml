@@ -2,7 +2,9 @@ name: lakritzel
 
 services:
   lakritzel:
-    build: .
+    build:
+      context: .
+      target: app
     container_name: lakritzel
     restart: unless-stopped
     env_file: .env
@@ -10,6 +12,9 @@ services:
       - "127.0.0.1:${PORT_HOST:-3010}:3000"
     volumes:
       - daten:/data
+      - satz:/run/satz:ro
+    depends_on:
+      - satz
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -21,5 +26,27 @@ services:
       retries: 3
       start_period: 15s
 
+  # Führt Pandoc und LaTeX aus. TeX darf alles lesen, was es sieht, deshalb sieht es hier nichts:
+  # kein Netz, keine .env, keine Notizen. Bitte nichts davon ergänzen.
+  satz:
+    build:
+      context: .
+      target: satz
+    container_name: lakritzel-satz
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    volumes:
+      - satz:/run/satz
+    mem_limit: 2g
+    pids_limit: 200
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
 volumes:
   daten:
+  satz:

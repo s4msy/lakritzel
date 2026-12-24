@@ -40,6 +40,7 @@ Das alte Volume bleibt als Sicherung liegen, bis du es mit `docker volume rm` l�
 - **Speichern:** 1,2 Sekunden nach dem Tippen auf die Platte. Etwa 20 Sekunden später, mit Strg+S sofort, folgen Commit und Push. Andere Geräte werden alle `SYNC_MINUTES` abgeholt und beim Zurückkehren in den Tab.
 - **Konflikte:** Git führt zusammen, was zusammenpasst. Sonst bleibt die Serverfassung unter dem Namen, die eigene liegt als `Name.konflikt-DATUM.md` daneben. Überschrieben wird nichts.
 - **PDF und TeX:** entstehen im Hintergrund nach dem Speichern. „PDF ✓“ heißt: aktuell.
+- **Satzdienst:** Pandoc und LaTeX laufen im eigenen Container `lakritzel-satz`, ohne Netz, ohne `.env` und ohne Zugriff auf die Notizen. Er bekommt nur die Notiz und die Dateien, die sie einbindet: Bilder (PNG, JPG, PDF), `.tex`, `.sty`, `.cls`, `.bib`, `.csv`, `.lua` und Schriften, jeweils aus dem Repo.
 - **Daten:** Volume `lakritzel_daten`, darin `notizen/` (Git-Arbeitskopie) und `export/` (jederzeit neu erzeugbar).
 
 Eine einzelne `# Überschrift` ganz oben wird zum Dokumenttitel. Alles Weitere regelt der Kopfbereich der Notiz, zum Beispiel:
@@ -83,13 +84,14 @@ Folien aus HedgeDoc laufen weiter:
 - SVG-, WebP- und Netz-Bilder kommen nicht ins PDF. PNG, JPG und PDF funktionieren.
 - Bilder lassen sich noch nicht hochladen, nur aus dem Repo einbinden.
 - Keine Offline-Bearbeitung, kein PMD-Export.
-- Ein Konto. TeX in Notizen kann Dateien des Containers lesen, also nur eigene Notizen ins Repo lassen.
+- Ein Konto.
 
 ## Entwickeln
 
 ```bash
 npm ci
 cp .env.example .env    # ausfüllen
+npm run satz &           # LaTeX-Export, läuft hier ohne Abschottung
 npm run dev
 npm run check && npm test && npm run build
 ```

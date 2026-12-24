@@ -1,0 +1,160 @@
+/**
+ * Satzdienst: macht aus Markdown erst TeX, dann PDF.
+ *
+ * TeX kann beliebige Dateien lesen und schreiben. Deshalb läuft es hier, in einem eigenen Container
+ * ohne Netz, ohne Zugangsdaten und ohne die Notizen. Der Auftrag bringt alles mit, was er braucht.
+ * Bewusst ohne Pakete und ohne Importe aus der App, damit der Container nur diese Datei enthält.
+ */
+import { spawn } from 'node:child_process';
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+export interface Auftrag {
+	markdown: string;
+	/** Pandoc-Eingabeformat samt Erweiterungen */
+	format: string;
+	vorgaben: Record<string, unknown>;
+	/** Überschriften eine Ebene anheben, die H1 wird zum Titel */
+	anheben: boolean;
+	/** Ordner der Notiz, relativ zur Ablage. Hier läuft LaTeX, damit relative Pfade stimmen. */
+	ordner: string;
+	/** Eingebundene Dateien, Pfade relativ zur Ablage, Inhalt als Base64 */
+	dateien: { pfad: string; inhalt: string }[];
+}
+
+export interface Satz {
+	/** Fehlt, wenn schon Pandoc gescheitert ist */
+	tex: string | null;
+	/** Base64 */
+	pdf: string | null;
+	/** Protokoll des letzten Schritts */
+	log: string;
+}
+
+const NAME = 'lakritzel-satz';
+const MAX_AUFTRAG = 150 * 1024 * 1024;
+
+function starte(befehl: string, args: string[], cwd: string, extra: NodeJS.ProcessEnv = {}) {
+	return new Promise<{ code: number; ausgabe: string }>((ok, fehler) => {
+		const env = { PATH: process.env.PATH, HOME: process.env.HOME, LANG: 'C.UTF-8', ...extra } as NodeJS.ProcessEnv;
+		const p = spawn(befehl, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+		let ausgabe = '';
+		const sammeln = (d: Buffer) => (ausgabe = (ausgabe + d).slice(-200_000));
+		p.stdout.on('data', sammeln);
+		p.stderr.on('data', sammeln);
+		const wecker = setTimeout(() => {
+			ausgabe += '\nAbgebrochen: Der Export hat länger als 2 Minuten gedauert.';
+			try {
+				process.kill(-p.pid!, 'SIGKILL');
+			} catch {
+				/* schon beendet */
+			}
+		}, 120_000);
+		p.on('error', (e) => {
+			clearTimeout(wecker);
+			fehler(new Error(`${befehl} lässt sich nicht starten: ${e.message}`));
+		});
+		p.on('close', (code) => {
+			clearTimeout(wecker);
+			ok({ code: code ?? 1, ausgabe });
+		});
+	});
+}
+
+/** Löst einen Pfad aus dem Auftrag auf, der im Arbeitsordner bleiben muss. */
+function darin(wurzel: string, rel: string) {
+	const ziel = path.resolve(wurzel, rel);
+	if (ziel !== wurzel && !ziel.startsWith(wurzel + path.sep)) throw new Error(`Ungültiger Pfad: ${rel}`);
+	return ziel;
+}
+
+export async function setzen(a: Auftrag): Promise<Satz> {
+	const bau = await mkdtemp(path.join(tmpdir(), 'satz-'));
+	try {
+		const ablage = path.join(bau, 'ablage');
+		const cwd = darin(ablage, a.ordner);
+		await mkdir(cwd, { recursive: true });
+		for (const d of a.dateien) {
+			const ziel = darin(ablage, d.pfad);
+			await mkdir(path.dirname(ziel), { recursive: true });
+			await writeFile(ziel, Buffer.from(d.inhalt, 'base64'));
+		}
+		const md = path.join(bau, 'notiz.md');
+		const vorgaben = path.join(bau, 'vorgaben.json');
+		await writeFile(md, a.markdown);
+		await writeFile(vorgaben, JSON.stringify(a.vorgaben));
+
+		const pandoc = await starte(
+			'pandoc',
+			[
+				md, '-f', a.format, '-t', 'latex', '-s', '-o', `${NAME}.tex`,
+				'--pdf-engine=lualatex', `--metadata-file=${vorgaben}`,
+				...(a.anheben ? ['--shift-heading-level-by=-1'] : [])
+			],
+			cwd
+		);
+		if (pandoc.code !== 0) return { tex: null, pdf: null, log: pandoc.ausgabe };
+
+		const tex = await readFile(path.join(cwd, `${NAME}.tex`), 'utf8');
+		const lauf = await starte(
+			'latexmk',
+			['-norc', '-lualatex', '-f', '-interaction=nonstopmode', '-file-line-error', '-no-shell-escape', `${NAME}.tex`],
+			cwd,
+			{
+				TEXINPUTS: `.:${ablage}:`,
+				// Neue Schriftdaten nur für diesen Auftrag, damit keiner den nächsten beeinflusst.
+				TEXMFVAR: path.join(bau, 'texmf-var'),
+				max_print_line: '1000'
+			}
+		);
+		const pdf = await readFile(path.join(cwd, `${NAME}.pdf`)).catch(() => null);
+		const log = await readFile(path.join(cwd, `${NAME}.log`), 'utf8').catch(() => lauf.ausgabe);
+		return { tex, pdf: pdf?.toString('base64') ?? null, log: log.slice(-2_000_000) };
+	} finally {
+		await rm(bau, { recursive: true, force: true });
+	}
+}
+
+export async function lausche(socket: string): Promise<Server> {
+	let reihe: Promise<unknown> = Promise.resolve();
+	const server = createServer(async (anfrage, antwort) => {
+		const sende = (status: number, inhalt: object) => {
+			antwort.writeHead(status, { 'Content-Type': 'application/json' });
+			antwort.end(JSON.stringify(inhalt));
+		};
+		try {
+			if (anfrage.method === 'GET') return sende(200, { bereit: true });
+			const teile: Buffer[] = [];
+			let groesse = 0;
+			for await (const t of anfrage as AsyncIterable<Buffer>) {
+				if ((groesse += t.length) > MAX_AUFTRAG) {
+					antwort.setHeader('Connection', 'close');
+					return sende(413, { meldung: 'Die eingebundenen Dateien sind zusammen zu groß' });
+				}
+				teile.push(t);
+			}
+			const auftrag = JSON.parse(Buffer.concat(teile).toString()) as Auftrag;
+			const lauf = reihe.then(() => setzen(auftrag));
+			reihe = lauf.catch(() => {});
+			sende(200, await lauf);
+		} catch (e) {
+			console.error('Satz fehlgeschlagen:', e);
+			if (!antwort.headersSent) sende(500, { meldung: (e as Error).message });
+		}
+	});
+	await mkdir(path.dirname(socket), { recursive: true });
+	// Rest eines früheren Laufs. Ein lebender Dienst teilt sich den Pfad nie mit einem zweiten.
+	if (await access(socket).then(() => true, () => false)) await rm(socket);
+	await new Promise<void>((ok, fehler) => server.once('error', fehler).listen(socket, ok));
+	return server;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+	const socket = process.env.SATZ_SOCKET || './data/satz/satz.sock';
+	const server = await lausche(path.resolve(socket));
+	console.log(`Satzdienst lauscht auf ${socket}`);
+	for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => (server.close(), process.exit(0)));
+}
