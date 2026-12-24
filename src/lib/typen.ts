@@ -21,3 +21,28 @@ export interface ExportStatus {
 	/** Meldungen von Pandoc oder LaTeX */
 	meldung: string | null;
 }
+
+export interface VorlagenFeld {
+	/** Schlüssel im Kopfbereich der Notiz */
+	name: string;
+	titel: string;
+	/** `zeilen` wird zur Liste, `ja` zum Häkchen */
+	art: 'text' | 'zeilen' | 'ja' | 'auswahl';
+	hinweis?: string;
+	auswahl?: string[];
+	vorgabe?: string | boolean;
+}
+
+export interface Vorlage {
+	id: string;
+	name: string;
+	beschreibung: string;
+	quelle: string;
+	lizenz: string;
+	felder: VorlagenFeld[];
+	bild: boolean;
+	/** Gehört zu Lakritzel und lässt sich nicht entfernen */
+	eingebaut: boolean;
+	/** Gesetzt, wenn die Vorlage von einer Git-Adresse stammt */
+	git: { url: string; commit: string } | null;
+}

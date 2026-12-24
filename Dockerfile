@@ -39,9 +39,10 @@ WORKDIR /app
 COPY --from=builder /app/build ./build
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./
+COPY vorlagen/ ./vorlagen/
 RUN mkdir -p /data /run/satz && chown node:node /data /run/satz
 USER node
-ENV NODE_ENV=production DATA_DIR=/data SATZ_SOCKET=/run/satz/satz.sock BODY_SIZE_LIMIT=10M
+ENV NODE_ENV=production DATA_DIR=/data SATZ_SOCKET=/run/satz/satz.sock BODY_SIZE_LIMIT=40M
 VOLUME /data
 EXPOSE 3000
 ENTRYPOINT ["tini", "--"]

@@ -3,18 +3,24 @@
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, ApiFehler } from '#lib/api.ts';
-	import Editor from '#lib/components/Editor.svelte';
-	import Vorschau from '#lib/components/Vorschau.svelte';
+	import Schreibflaeche from '#lib/components/Schreibflaeche.svelte';
+	import Vorlagen from '#lib/components/Vorlagen.svelte';
+	import { ANSICHTEN, type Ansicht } from '#lib/constants.ts';
 	import type { ExportStatus, SyncStatus } from '#lib/typen.ts';
 
-	type Ansicht = 'text' | 'beides' | 'vorschau';
 	const SPEICHERPAUSE = 1200;
+
+	function gemerkteAnsicht(): Ansicht {
+		const a = localStorage.getItem('ansicht') ?? '';
+		// Für zwei Flächen nebeneinander ist ein Handy zu schmal.
+		if (!Object.hasOwn(ANSICHTEN, a) || (a === 'beides' && matchMedia('(max-width: 800px)').matches)) return 'kritzeln';
+		return a as Ansicht;
+	}
 
 	let liste = $state<string[]>([]);
 	let filter = $state('');
 	let pfad = $state<string | null>(null);
 	let text = $state('');
-	let vorschautext = $state('');
 	let gespeichert = $state('');
 	let basis = '';
 	let sync = $state<SyncStatus | null>(null);
@@ -23,12 +29,12 @@
 	let fehler = $state<string | null>(null);
 	let abgemeldet = $state(false);
 	let hinweis = $state<string | null>(null);
-	let ansicht = $state<Ansicht>(matchMedia('(max-width: 800px)').matches ? 'text' : 'beides');
+	let ansicht = $state<Ansicht>(gemerkteAnsicht());
 	let leiste = $state(false);
 	let dunkel = $state(false);
 
-	let editor = $state<Editor>();
-	let vorschau = $state<Vorschau>();
+	let flaeche = $state<Schreibflaeche>();
+	let vorlagen = $state<Vorlagen>();
 	let dialog: HTMLDialogElement;
 	let dialogArt = $state<'neu' | 'umbenennen' | 'loeschen'>('neu');
 	let dialogName = $state('');
@@ -63,13 +69,10 @@
 	/* ---------- Speichern ---------- */
 
 	let speicherTimer: ReturnType<typeof setTimeout> | undefined;
-	let vorschauTimer: ReturnType<typeof setTimeout> | undefined;
 	let speicherlauf: Promise<boolean> | null = null;
 
 	function beiAenderung(neu: string) {
 		text = neu;
-		clearTimeout(vorschauTimer);
-		vorschauTimer = setTimeout(() => (vorschautext = text), 120);
 		clearTimeout(speicherTimer);
 		speicherTimer = setTimeout(speichern, SPEICHERPAUSE);
 	}
@@ -138,13 +141,12 @@
 			const n = await api.lesen(neu);
 			if (lauf !== ladelauf) return;
 			pfad = neu;
-			text = gespeichert = vorschautext = n.inhalt;
+			text = gespeichert = n.inhalt;
 			basis = n.hash;
 			pdf = null;
 			leiste = false;
 			await tick();
-			editor?.laden(n.inhalt);
-			vorschau?.zeige(0);
+			flaeche?.laden(n.inhalt);
 			void exportStand();
 		} catch (e) {
 			if (lauf !== ladelauf) return;
@@ -179,8 +181,8 @@
 		const n = await api.lesen(p);
 		if (p !== pfad || schmutzig || speicherlauf || n.hash === basis) return;
 		basis = n.hash;
-		text = gespeichert = vorschautext = n.inhalt;
-		editor?.aktualisieren(n.inhalt);
+		text = gespeichert = n.inhalt;
+		flaeche?.aktualisieren(n.inhalt);
 	}
 
 	async function exportStand() {
@@ -242,6 +244,11 @@
 			.finally(() => (speicherlauf = null));
 	}
 
+	function ansichtWaehlen(neu: Ansicht) {
+		ansicht = neu;
+		localStorage.setItem('ansicht', neu);
+	}
+
 	function farbwechsel() {
 		dunkel = !dunkel;
 		const t = dunkel ? 'dark' : 'light';
@@ -276,6 +283,12 @@
 		} finally {
 			pdfLaeuft = false;
 		}
+	}
+
+	function vorlageUebernehmen(neu: string) {
+		if (neu === text) return;
+		flaeche?.aktualisieren(neu);
+		beiAenderung(neu);
 	}
 
 	async function praesentieren() {
@@ -382,12 +395,13 @@
 				<h1 title={pfad}>{name(pfad)}</h1>
 				<span class="stand" aria-live="polite">{schmutzig ? 'Ungespeichert' : 'Gespeichert'}</span>
 				<div class="gruppe" role="group" aria-label="Ansicht">
-					{#each [['text', 'Text'], ['beides', 'Beides'], ['vorschau', 'Vorschau']] as const as [wert, label] (wert)}
-						<button class={wert} aria-pressed={ansicht === wert} onclick={() => (ansicht = wert)}>{label}</button>
+					{#each Object.entries(ANSICHTEN) as [wert, label] (wert)}
+						<button class={wert} aria-pressed={ansicht === wert} onclick={() => ansichtWaehlen(wert as Ansicht)}>{label}</button>
 					{/each}
 				</div>
 				<div class="aktionen">
 					<button onclick={praesentieren} title="Als Folien in einem neuen Tab zeigen">Präsentieren</button>
+					<button onclick={() => vorlagen?.oeffnen(text)} title="Aussehen des PDFs wählen">Vorlage</button>
 					<button onclick={() => exportieren('pdf')} disabled={pdfLaeuft} title={pdf?.zustand === 'fertig' ? 'Das PDF ist aktuell' : 'PDF erzeugen und öffnen'}>
 						{pdfLaeuft || pdf?.zustand === 'laeuft' ? 'PDF …' : pdf?.zustand === 'fertig' ? 'PDF ✓' : 'PDF'}
 					</button>
@@ -425,14 +439,7 @@
 		{/if}
 
 		{#if pfad}
-			<div class="flaeche {ansicht}">
-				<section class="links" aria-label="Editor">
-					<Editor bind:this={editor} {beiAenderung} beiSpeichern={abgleichen} beiScroll={(z) => vorschau?.zeige(z)} />
-				</section>
-				<section class="rechts" aria-label="Vorschau">
-					<Vorschau bind:this={vorschau} text={vorschautext} {pfad} {dunkel} />
-				</section>
-			</div>
+			<Schreibflaeche bind:this={flaeche} {pfad} {dunkel} {ansicht} notizen={liste} {beiAenderung} beiSpeichern={abgleichen} />
 		{:else}
 			<div class="start">
 				<h1>Lakritzel</h1>
@@ -442,6 +449,8 @@
 		{/if}
 	</main>
 </div>
+
+<Vorlagen bind:this={vorlagen} beiUebernahme={vorlageUebernehmen} />
 
 <dialog bind:this={dialog} aria-labelledby="dialogtitel">
 	<form onsubmit={dialogAusfuehren}>
@@ -622,29 +631,6 @@
 	}
 	.meldung a {
 		color: var(--color-link);
-	}
-	.flaeche {
-		flex: 1;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		min-height: 0;
-	}
-	.flaeche:not(.beides) {
-		grid-template-columns: minmax(0, 1fr);
-	}
-	.flaeche.text .rechts,
-	.flaeche.vorschau .links {
-		display: none;
-	}
-	section {
-		min-height: 0;
-		overflow: hidden;
-	}
-	.rechts {
-		overflow-y: auto;
-	}
-	.beides .rechts {
-		border-left: 1px solid var(--color-border);
 	}
 	.start {
 		margin: auto;

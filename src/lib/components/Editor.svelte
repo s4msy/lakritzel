@@ -6,16 +6,20 @@
 	import { EditorView, keymap } from '@codemirror/view';
 	import { tags as t } from '@lezer/highlight';
 	import { basicSetup } from 'codemirror';
+	import { redo, undo } from '@codemirror/commands';
 	import { onMount } from 'svelte';
+	import type { Auftrag } from '#lib/kritzeln/befehle.ts';
 
 	let {
 		beiAenderung,
 		beiSpeichern,
-		beiScroll
+		beiScroll,
+		beiFokus
 	}: {
 		beiAenderung: (text: string) => void;
 		beiSpeichern: () => void;
 		beiScroll: (zeile: number) => void;
+		beiFokus: () => void;
 	} = $props();
 
 	let halter: HTMLDivElement;
@@ -72,6 +76,7 @@
 			if (u.docChanged && !still) beiAenderung(u.state.doc.toString());
 		}),
 		EditorView.domEventHandlers({
+			focus: () => beiFokus(),
 			scroll: (_, v) => {
 				const block = v.lineBlockAtHeight(v.scrollDOM.scrollTop);
 				beiScroll(v.state.doc.lineAt(block.from).number - 1);
@@ -95,17 +100,86 @@
 		view?.scrollDOM.scrollTo(0, 0);
 	}
 
-	/** Übernimmt eine neuere Fassung derselben Notiz und hält den Cursor. */
+	/** Übernimmt eine neuere Fassung derselben Notiz. Nur die geänderte Stelle wird ersetzt, das hält den Cursor. */
 	export function aktualisieren(text: string) {
 		if (!view) return;
+		const alt = view.state.doc.toString();
+		if (alt === text) return;
+		const kurz = Math.min(alt.length, text.length);
+		let von = 0;
+		while (von < kurz && alt[von] === text[von]) von++;
+		let hinten = 0;
+		while (hinten < kurz - von && alt[alt.length - 1 - hinten] === text[text.length - 1 - hinten]) hinten++;
 		still = true;
-		const pos = Math.min(view.state.selection.main.head, text.length);
-		view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor: pos } });
+		view.dispatch({ changes: { from: von, to: alt.length - hinten, insert: text.slice(von, text.length - hinten) } });
 		still = false;
 	}
 
-	export function fokus() {
-		view?.focus();
+	/** Setzt oder entfernt ein Zeichen am Anfang aller gewählten Zeilen. */
+	function zeilenanfang(v: EditorView, muster: RegExp, neu: (nummer: number) => string) {
+		const { doc, selection } = v.state;
+		const zeilen = [];
+		for (let n = doc.lineAt(selection.main.from).number; n <= doc.lineAt(selection.main.to).number; n++) zeilen.push(doc.line(n));
+		const alle = zeilen.every((z, i) => neu(i) && z.text.startsWith(neu(i)));
+		const changes = zeilen.map((z, i) => ({ from: z.from, to: z.from + (muster.exec(z.text)?.[0].length ?? 0), insert: alle ? '' : neu(i) }));
+		v.dispatch({ changes, userEvent: 'input' });
+	}
+
+	function einfuegen(v: EditorView, text: string, alsBlock = false) {
+		const { from, to } = v.state.selection.main;
+		const zeile = v.state.doc.lineAt(to);
+		if (!alsBlock) return v.dispatch(v.state.replaceSelection(text), { userEvent: 'input' });
+		const insert = `${zeile.text.trim() ? '\n\n' : ''}${text}\n`;
+		const wo = zeile.text.trim() ? { from: zeile.to, to: zeile.to } : { from: Math.min(from, zeile.from), to: zeile.to };
+		v.dispatch({ changes: { ...wo, insert }, selection: { anchor: wo.from + insert.length }, userEvent: 'input' });
+	}
+
+	export const fokus = () => view?.focus();
+
+	export const auswahl = () => view?.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to) ?? '';
+
+	/** Dieselbe Werkzeugleiste, hier mit sichtbarem Markdown. */
+	export function fuehreAus(a: Auftrag) {
+		const v = view;
+		if (!v) return;
+		const LISTE = /^(?:[-+*] (?:\[[ xX]\] )?|\d+[.)] )?/;
+		switch (a.art) {
+			case 'zurueck': undo(v); break;
+			case 'vor': redo(v); break;
+			case 'zeichen': umschliessen({ fett: '**', kursiv: '*', durchgestrichen: '~~', codestueck: '`' }[a.wert])(v); break;
+			case 'stil':
+				if (a.wert === 'code') einfuegen(v, `\`\`\`\n${auswahl()}\n\`\`\``, !auswahl());
+				else zeilenanfang(v, /^(?:#{1,6} )?/, () => (a.wert === 'text' ? '' : `${'#'.repeat(Number(a.wert[1]))} `));
+				break;
+			case 'liste': zeilenanfang(v, LISTE, (n) => ({ punkte: '- ', zahlen: `${n + 1}. `, aufgaben: '- [ ] ' })[a.wert]); break;
+			case 'zitat': zeilenanfang(v, /^(?:> )?/, () => '> '); break;
+			case 'linie': einfuegen(v, '---', true); break;
+			case 'verweis': einfuegen(v, `[${a.text || a.ziel}](${/[\s()]/.test(a.ziel) ? `<${a.ziel}>` : a.ziel})`); break;
+			case 'bild': einfuegen(v, `![${a.text}](${/[\s()]/.test(a.ziel) ? `<${a.ziel}>` : a.ziel})`); break;
+			case 'tabelle': {
+				const reihe = (s: string) => `|${` ${s} |`.repeat(a.spalten)}`;
+				einfuegen(v, [reihe(' '), reihe('---'), ...Array(a.zeilen - 1).fill(reihe(' '))].join('\n'), true);
+				break;
+			}
+			case 'quelle':
+				if (a.was === 'formel') einfuegen(v, a.gross ? `$$\n${a.quelle.trim()}\n$$` : `$${a.quelle.trim()}$`, a.gross);
+				else einfuegen(v, a.was === 'diagramm' ? `\`\`\`mermaid\n${a.quelle.trim()}\n\`\`\`` : a.quelle, true);
+				break;
+			case 'fussnote': {
+				const text = v.state.doc.toString();
+				let n = 1;
+				while (text.includes(`[^${n}]`)) n++;
+				const hier = v.state.selection.main.to;
+				const ende = `${text.endsWith('\n') ? '\n' : '\n\n'}[^${n}]: `;
+				v.dispatch({
+					changes: [{ from: hier, insert: `[^${n}]` }, { from: text.length, insert: ende }],
+					selection: { anchor: text.length + `[^${n}]`.length + ende.length },
+					scrollIntoView: true,
+					userEvent: 'input'
+				});
+			}
+		}
+		v.focus();
 	}
 </script>
 

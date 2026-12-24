@@ -1,0 +1,232 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import type { Ansicht } from '#lib/constants.ts';
+	import { adresse } from '#lib/kritzeln/ansichten.ts';
+	import type { Auftrag, Lage, Tabellenbefehl } from '#lib/kritzeln/befehle.ts';
+	import type { Dialogart } from '#lib/kritzeln/dialog.ts';
+	import Editor from './Editor.svelte';
+	import Einfuegen from './Einfuegen.svelte';
+	import Kritzeln from './Kritzeln.svelte';
+	import Werkzeugleiste from './Werkzeugleiste.svelte';
+
+	let {
+		pfad,
+		dunkel,
+		ansicht,
+		notizen,
+		beiAenderung,
+		beiSpeichern
+	}: {
+		pfad: string;
+		dunkel: boolean;
+		ansicht: Ansicht;
+		notizen: string[];
+		beiAenderung: (text: string) => void;
+		beiSpeichern: () => void;
+	} = $props();
+
+	let editor: Editor;
+	let kritzeln: Kritzeln;
+	let einfuegen: Einfuegen;
+	let lage = $state.raw<Lage | null>(null);
+	let zuletzt = $state<'text' | 'kritzeln'>('kritzeln');
+	const aktiv = $derived(ansicht === 'beides' ? zuletzt : ansicht);
+
+	/* Markdown ist die Quelle. Was in einer Fläche geschrieben wird, zieht die andere nach. */
+	let text = '';
+	let offen = false;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
+	function ausText(neu: string) {
+		text = neu;
+		offen = true;
+		clearTimeout(timer);
+		if (ansicht !== 'text') timer = setTimeout(nachziehen, 150);
+		beiAenderung(neu);
+	}
+
+	function nachziehen() {
+		clearTimeout(timer);
+		if (!offen) return;
+		offen = false;
+		kritzeln.aktualisieren(text);
+	}
+
+	function ausKritzeln(neu: string) {
+		text = neu;
+		editor.aktualisieren(neu);
+		beiAenderung(neu);
+	}
+
+	$effect(() => {
+		if (ansicht !== 'text') nachziehen();
+	});
+	$effect(() => () => clearTimeout(timer));
+
+	/** Zeigt eine andere Notiz. */
+	export function laden(neu: string) {
+		clearTimeout(timer);
+		offen = false;
+		text = neu;
+		editor.laden(neu);
+		kritzeln.laden(neu);
+	}
+
+	/** Übernimmt eine neuere Fassung derselben Notiz. */
+	export function aktualisieren(neu: string) {
+		clearTimeout(timer);
+		offen = false;
+		text = neu;
+		editor.aktualisieren(neu);
+		kritzeln.aktualisieren(neu);
+	}
+
+	function auftrag(a: Auftrag) {
+		(aktiv === 'text' ? editor : kritzeln).fuehreAus(a);
+	}
+
+	function dialog(art: Dialogart) {
+		const l = aktiv === 'text' ? null : lage;
+		const auswahl = l ? l.auswahl : editor.auswahl();
+		if (art === 'verweis') einfuegen.oeffnen({ art, neu: !l?.verweis, ziel: l?.verweis?.ziel, text: l?.verweis?.text ?? auswahl });
+		else if (art === 'bild') einfuegen.oeffnen({ art, neu: !l?.bild, ...(l?.bild ?? { text: auswahl }) });
+		else if (l?.quelle?.was === art) einfuegen.oeffnen({ art, neu: false, quelle: l.quelle.quelle, gross: l.quelle.gross });
+		else einfuegen.oeffnen({ art, neu: true, quelle: auswahl || undefined });
+	}
+
+	function bearbeiten() {
+		if (lage?.bild) dialog('bild');
+		else if (lage?.quelle) dialog(lage.quelle.was);
+	}
+
+	function oeffne({ url, notiz }: { url: string; notiz: boolean }) {
+		if (notiz) void goto(url);
+		else window.open(url, '_blank', 'noopener,noreferrer');
+	}
+
+	const TABELLE: [Tabellenbefehl, string][] = [
+		['zeileDavor', 'Zeile darüber'], ['zeileDanach', 'Zeile darunter'], ['spalteDavor', 'Spalte links'], ['spalteDanach', 'Spalte rechts'],
+		['links', 'Linksbündig'], ['mitte', 'Zentriert'], ['rechts', 'Rechtsbündig'],
+		['zeileWeg', 'Zeile löschen'], ['spalteWeg', 'Spalte löschen'], ['tabelleWeg', 'Tabelle löschen']
+	];
+</script>
+
+<div class="rahmen">
+	<Werkzeugleiste lage={aktiv === 'text' ? null : lage} beiAuftrag={auftrag} beiDialog={dialog} />
+	<div class="flaeche {ansicht}">
+		<section class="links" aria-label="Markdown">
+			<Editor
+				bind:this={editor}
+				beiAenderung={ausText}
+				{beiSpeichern}
+				beiScroll={(z) => aktiv === 'text' && kritzeln.zeige(z)}
+				beiFokus={() => (zuletzt = 'text')}
+			/>
+		</section>
+		<section class="rechts" aria-label="Kritzeln">
+			<Kritzeln
+				bind:this={kritzeln}
+				{pfad}
+				{dunkel}
+				beiAenderung={ausKritzeln}
+				beiLage={(l) => (lage = l)}
+				{beiSpeichern}
+				beiVerweis={() => dialog('verweis')}
+				beiBearbeiten={bearbeiten}
+				beiOeffnen={oeffne}
+				beiFokus={() => {
+					nachziehen();
+					zuletzt = 'kritzeln';
+				}}
+			/>
+		</section>
+	</div>
+	<!-- Unten, damit der Text beim Betreten einer Tabelle nicht springt -->
+	{#if aktiv !== 'text' && lage && (lage.tabelle || lage.verweis || lage.quelle || lage.bild || lage.sprache !== null)}
+		<div class="kontext" role="toolbar" aria-label="Werkzeuge zur Auswahl">
+			{#if lage.verweis}
+				<span class="ziel" title={lage.verweis.ziel}>{lage.verweis.ziel}</span>
+				<button type="button" onclick={() => oeffne(adresse(pfad, lage!.verweis!.ziel))}>Öffnen</button>
+				<button type="button" onclick={() => dialog('verweis')}>Ändern</button>
+				<button type="button" onclick={() => auftrag({ art: 'verweisWeg' })}>Link entfernen</button>
+			{/if}
+			{#if lage.quelle || lage.bild}
+				<button type="button" onclick={bearbeiten}>{lage.bild ? 'Bild' : lage.quelle!.was === 'formel' ? 'Formel' : lage.quelle!.was === 'diagramm' ? 'Diagramm' : 'Quelltext'} bearbeiten</button>
+			{/if}
+			{#if lage.sprache !== null}
+				<label>Sprache <input value={lage.sprache} placeholder="z. B. python" autocomplete="off" onchange={(e) => auftrag({ art: 'sprache', wert: e.currentTarget.value })} /></label>
+			{/if}
+			{#if lage.tabelle}
+				{#each TABELLE as [wert, name] (wert)}
+					<button type="button" onmousedown={(e) => e.preventDefault()} onclick={() => auftrag({ art: 'tabellenbefehl', wert })}>{name}</button>
+				{/each}
+			{/if}
+		</div>
+	{/if}
+</div>
+<Einfuegen bind:this={einfuegen} {pfad} {notizen} beiSchluss={(a) => (a ? auftrag(a) : (aktiv === 'text' ? editor : kritzeln).fokus())} />
+
+<style>
+	.rahmen {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+	}
+	.flaeche {
+		flex: 1;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		min-height: 0;
+	}
+	.flaeche:not(.beides) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.flaeche.text .rechts,
+	.flaeche.kritzeln .links {
+		display: none;
+	}
+	section {
+		min-height: 0;
+		overflow: hidden;
+	}
+	.beides .rechts {
+		border-left: 1px solid var(--color-border);
+	}
+	.kontext {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+		padding: var(--space-2) var(--space-3);
+		background: var(--color-surface);
+		border-top: 1px solid var(--color-border);
+	}
+	.kontext button {
+		flex: none;
+		min-height: 2.25rem;
+		font-size: 0.95rem;
+	}
+	.kontext label {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.kontext input {
+		width: 10rem;
+		min-height: 2.25rem;
+	}
+	.ziel {
+		max-width: 22rem;
+		overflow: hidden;
+		color: var(--color-muted);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	@media (max-width: 800px) {
+		.kontext {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+		}
+	}
+</style>

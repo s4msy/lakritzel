@@ -1,0 +1,18 @@
+{
+	"name": "DIN-Brief",
+	"beschreibung": "Geschäftsbrief nach DIN 5008 mit Faltmarken, passend für Fensterumschläge.",
+	"lizenz": "Teil von Lakritzel",
+	"felder": [
+		{ "name": "absender", "titel": "Dein Name" },
+		{ "name": "absenderadresse", "titel": "Deine Anschrift", "art": "zeilen" },
+		{ "name": "telefon", "titel": "Telefon" },
+		{ "name": "email", "titel": "E-Mail" },
+		{ "name": "empfaenger", "titel": "Empfänger mit Anschrift", "art": "zeilen" },
+		{ "name": "title", "titel": "Betreff", "hinweis": "Leer: die Überschrift der Notiz" },
+		{ "name": "ort", "titel": "Ort" },
+		{ "name": "date", "titel": "Datum", "hinweis": "Leer: das heutige Datum" },
+		{ "name": "anrede", "titel": "Anrede", "vorgabe": "Sehr geehrte Damen und Herren," },
+		{ "name": "gruss", "titel": "Gruß", "vorgabe": "Mit freundlichen Grüßen" },
+		{ "name": "anlagen", "titel": "Anlagen", "art": "zeilen" }
+	]
+}

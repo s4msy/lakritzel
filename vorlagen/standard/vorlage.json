@@ -1,0 +1,17 @@
+{
+	"name": "Standard",
+	"beschreibung": "Schlicht, ohne Titelseite. Passt für alles.",
+	"lizenz": "Teil von Lakritzel",
+	"felder": [
+		{ "name": "author", "titel": "Verfasst von" },
+		{ "name": "date", "titel": "Datum" },
+		{ "name": "toc", "titel": "Inhaltsverzeichnis", "art": "ja" }
+	],
+	"vorgaben": {
+		"documentclass": "scrartcl",
+		"classoption": ["parskip=half"],
+		"fontsize": "11pt",
+		"geometry": ["margin=2.5cm"],
+		"colorlinks": true
+	}
+}

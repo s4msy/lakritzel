@@ -1,0 +1,23 @@
+{
+	"name": "Bericht",
+	"beschreibung": "Mit Titelseite, Kopf- und Fußzeile. Für Berichte, Anleitungen und Mitschriften.",
+	"quelle": "Eisvogel 3.5.1, https://github.com/Wandmalfarbe/pandoc-latex-template",
+	"lizenz": "BSD-3-Clause, Schrift Atkinson Hyperlegible: OFL-1.1",
+	"felder": [
+		{ "name": "subtitle", "titel": "Untertitel" },
+		{ "name": "author", "titel": "Verfasst von" },
+		{ "name": "date", "titel": "Datum" },
+		{ "name": "titlepage", "titel": "Eigene Titelseite", "art": "ja", "vorgabe": true },
+		{ "name": "toc", "titel": "Inhaltsverzeichnis", "art": "ja" },
+		{ "name": "numbersections", "titel": "Überschriften nummerieren", "art": "ja" }
+	],
+	"vorgaben": {
+		"fontsize": "11pt",
+		"colorlinks": true,
+		"titlepage-rule-color": "8a3b1c",
+		"toc-own-page": true,
+		"table-use-row-colors": true,
+		"mainfont": "AtkinsonHyperlegible",
+		"mainfontoptions": ["Extension=.ttf", "UprightFont=*-Regular", "BoldFont=*-Bold", "ItalicFont=*-Italic", "BoldItalicFont=*-BoldItalic"]
+	}
+}

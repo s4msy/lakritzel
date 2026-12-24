@@ -56,6 +56,42 @@ fontsize: 12pt
 ---
 ```
 
+## Schreiben
+
+| Ansicht | Wofür |
+|---|---|
+| Kritzeln | Codefrei schreiben wie in einem Textprogramm. Im Hintergrund entsteht Markdown. |
+| Beides | Markdown links, Kritzeln rechts. Beide Seiten sind bearbeitbar und folgen einander. |
+| Markdown | Nur der Quelltext |
+
+Die Werkzeugleiste wirkt dort, wo zuletzt geschrieben wurde. In Tabellen, Links, Formeln und Codeblöcken erscheinen unten passende Werkzeuge. Links öffnen sich mit Strg+Klick. Wer Markdown kennt, tippt es im Kritzeln einfach: `# `, `- `, `[ ] `, `**fett**` und `$x^2$` werden sofort umgesetzt.
+
+Die Datei bleibt, wie sie ist: Nur bearbeitete Blöcke (Absatz, Liste, Tabelle) werden neu geschrieben, alles andere behält seinen Wortlaut. Was Kritzeln nicht darstellen kann, etwa LaTeX-Umgebungen, bleibt als Quelltext-Block erhalten.
+
+## Vorlagen für das PDF
+
+„Vorlage“ zeigt, wie das PDF aussehen kann, und fragt Angaben wie Empfänger oder Betreff in einem Formular ab. Dabei sind **Standard**, **Bericht** (mit Titelseite, auf Basis von [Eisvogel](https://github.com/Wandmalfarbe/pandoc-latex-template)) und **DIN-Brief**. Die Auswahl steht im Kopfbereich der Notiz, etwa `vorlage: din-brief`.
+
+Weitere Vorlagen kommen als ZIP oder von einer öffentlichen Git-Adresse. Hinter `#` lässt sich ein Tag oder Branch angeben. Sie liegen im Volume unter `vorlagen/`. Aktualisiert wird nur auf Knopfdruck.
+
+Es genügt eine gewöhnliche Pandoc-Vorlage mit genau einer `.latex`-Datei. Mit einer `vorlage.json` daneben bekommt sie ein Formular:
+
+```json
+{
+	"name": "Übungsblatt",
+	"beschreibung": "Kopf mit Kurs und Abgabedatum",
+	"felder": [
+		{ "name": "kurs", "titel": "Kurs" },
+		{ "name": "gruppe", "titel": "Mitglieder", "art": "zeilen" },
+		{ "name": "loesung", "titel": "Lösungen zeigen", "art": "ja" },
+		{ "name": "niveau", "titel": "Niveau", "art": "auswahl", "auswahl": ["leicht", "schwer"] }
+	],
+	"vorgaben": { "fontsize": "12pt" }
+}
+```
+
+Die Felder kommen in der Vorlage als `$kurs$` an. `vorlage.latex` ist die Pandoc-Vorlage. Fehlt sie, gilt Pandocs eigene mit den `vorgaben`. Klassen, Schriften und Logos dürfen daneben liegen, `vorschau.png` ist das Bild in der Auswahl. Pakete müssen in TeX Live enthalten sein, das der Satzdienst mitbringt.
+
 ## Präsentieren
 
 „Präsentieren“ zeigt die Notiz als Folien. Eine Zeile `---` mit Leerzeile davor beginnt eine neue Folie. Ohne solche Zeilen wird an `#` und `##` geteilt, jede Notiz lässt sich also zeigen. Zu lange Folien verkleinern sich, bis alles passt. Änderungen im Editor erscheinen nach einigen Sekunden.
@@ -80,9 +116,11 @@ Folien aus HedgeDoc laufen weiter:
 
 ## Grenzen dieser Version
 
-- Mermaid-Diagramme erscheinen in der Vorschau, im PDF steht ihr Quelltext.
+- Mermaid-Diagramme erscheinen beim Kritzeln, im PDF steht ihr Quelltext.
 - SVG-, WebP- und Netz-Bilder kommen nicht ins PDF. PNG, JPG und PDF funktionieren.
 - Bilder lassen sich noch nicht hochladen, nur aus dem Repo einbinden.
+- Tabellen: keine verbundenen Zellen und keine Absätze in Zellen, das kennt Markdown nicht. Ebenso fehlen Schriftart, Schriftgröße, Farbe und Unterstreichen.
+- Der Kopfbereich (`title`, `author` …) lässt sich nur in der Ansicht „Markdown“ ändern.
 - Keine Offline-Bearbeitung, kein PMD-Export.
 - Ein Konto.
 

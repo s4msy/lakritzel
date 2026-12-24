@@ -1,28 +1,22 @@
 import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { vorlageVon } from '#lib/kopfbereich.ts';
 import type { ExportStatus } from '#lib/typen.ts';
 import { hash, NichtGefunden, type Ablage } from './ablage.ts';
 import { einbindungen, type Einbindung } from './einbindungen.ts';
 import { SatzFehler, setze } from './satz.ts';
 import { schloss } from './schloss.ts';
+import type { SatzVorlage, Vorlagen } from './vorlagen.ts';
 
-/** Erhöhen, wenn sich Vorlage oder Aufruf ändern: dann entstehen alle Exporte neu. */
-const VORLAGE = 2;
+/** Erhöhen, wenn sich der Aufruf ändert: dann entstehen alle Exporte neu. */
+const STAND = 3;
 
 /** Gleiche Regeln wie in der Vorschau: Listen und Überschriften brauchen keine Leerzeile davor. */
 const FORMAT =
 	'markdown+lists_without_preceding_blankline-blank_before_header-blank_before_blockquote+autolink_bare_uris';
 
-/** Vorgaben, die jede Notiz im Kopfbereich überschreiben kann. */
-const VORGABEN = {
-	documentclass: 'scrartcl',
-	classoption: ['parskip=half'],
-	papersize: 'a4',
-	fontsize: '11pt',
-	geometry: ['margin=2.5cm'],
-	lang: 'de',
-	colorlinks: true
-};
+/** Gilt für jede Vorlage. Danach kommen deren Vorgaben, dann der Kopfbereich der Notiz. */
+const VORGABEN = { papersize: 'a4', lang: 'de' };
 
 interface Ergebnis {
 	schluessel: string;
@@ -55,16 +49,21 @@ export function texFehler(log: string): string | null {
 	return funde.length ? [...new Set(funde)].slice(0, 8).join('\n').slice(0, 2000) : null;
 }
 
+const einpacken = (dateien: { pfad: string; quelle: string }[]) =>
+	Promise.all(dateien.map(async (d) => ({ pfad: d.pfad, inhalt: (await readFile(d.quelle)).toString('base64') })));
+
 export class Exporter {
 	readonly #ablage: Ablage;
+	readonly #vorlagen: Vorlagen;
 	readonly #ordner: string;
 	readonly #socket: string;
 	readonly #reihe = schloss();
 	readonly #laufend = new Map<string, Promise<Ergebnis>>();
 	readonly #timer = new Map<string, NodeJS.Timeout>();
 
-	constructor(ablage: Ablage, ordner: string, socket: string) {
+	constructor(ablage: Ablage, vorlagen: Vorlagen, ordner: string, socket: string) {
 		this.#ablage = ablage;
+		this.#vorlagen = vorlagen;
 		this.#ordner = ordner;
 		this.#socket = socket;
 	}
@@ -76,8 +75,11 @@ export class Exporter {
 	/** Inhalt und eingebundene Dateien bestimmen, ob ein Export noch gilt. */
 	async #stand(rel: string, inhalt: string) {
 		const dateien = await einbindungen(this.#ablage.ordner, rel, inhalt);
-		const schluessel = hash([String(VORLAGE), inhalt, ...dateien.map((d) => `${d.pfad}:${d.stand}`)].join('\0'));
-		return { schluessel, dateien };
+		const id = vorlageVon(inhalt);
+		const vorlage = await this.#vorlagen.fuerSatz(id);
+		if (!vorlage) throw new ExportFehler(`Die Vorlage „${id}“ ist nicht installiert`);
+		const schluessel = hash([String(STAND), inhalt, vorlage.stand, ...dateien.map((d) => `${d.pfad}:${d.stand}`)].join('\0'));
+		return { schluessel, dateien, vorlage };
 	}
 
 	async #vorhanden(rel: string): Promise<Ergebnis | null> {
@@ -90,7 +92,12 @@ export class Exporter {
 
 	async status(rel: string): Promise<ExportStatus> {
 		const { inhalt } = await this.#ablage.lesen(rel);
-		const { schluessel } = await this.#stand(rel, inhalt);
+		const stand = await this.#stand(rel, inhalt).catch((e) => {
+			if (e instanceof ExportFehler) return e.message;
+			throw e;
+		});
+		if (typeof stand === 'string') return { zustand: 'fehler', meldung: stand };
+		const { schluessel } = stand;
 		if (this.#laufend.has(`${rel}\0${schluessel}`)) return { zustand: 'laeuft', meldung: null };
 		const da = await this.#vorhanden(rel);
 		if (da?.schluessel !== schluessel) return { zustand: 'fehlt', meldung: null };
@@ -129,27 +136,26 @@ export class Exporter {
 
 	async bauen(rel: string): Promise<Ergebnis> {
 		const { inhalt } = await this.#ablage.lesen(rel);
-		const { schluessel, dateien } = await this.#stand(rel, inhalt);
+		const { schluessel, dateien, vorlage } = await this.#stand(rel, inhalt);
 		const id = `${rel}\0${schluessel}`;
 		const laeuft = this.#laufend.get(id);
 		if (laeuft) return laeuft;
 		const da = await this.#vorhanden(rel);
 		if (da?.schluessel === schluessel) return da;
-		const lauf = this.#reihe(() => this.#erzeugen(rel, inhalt, schluessel, dateien)).finally(() => this.#laufend.delete(id));
+		const lauf = this.#reihe(() => this.#erzeugen(rel, inhalt, schluessel, dateien, vorlage)).finally(() => this.#laufend.delete(id));
 		this.#laufend.set(id, lauf);
 		return lauf;
 	}
 
-	async #erzeugen(rel: string, inhalt: string, schluessel: string, dateien: Einbindung[]): Promise<Ergebnis> {
+	async #erzeugen(rel: string, inhalt: string, schluessel: string, dateien: Einbindung[], vorlage: SatzVorlage): Promise<Ergebnis> {
 		const satz = await setze(this.#socket, {
 			markdown: inhalt,
 			format: FORMAT,
-			vorgaben: VORGABEN,
+			vorgaben: { ...VORGABEN, ...vorlage.vorgaben },
 			anheben: ersteZeileIstTitel(inhalt),
 			ordner: path.posix.dirname(rel),
-			dateien: await Promise.all(
-				dateien.map(async (d) => ({ pfad: d.pfad, inhalt: (await readFile(d.quelle)).toString('base64') }))
-			)
+			dateien: await einpacken(dateien),
+			vorlage: { haupt: vorlage.haupt, dateien: await einpacken(vorlage.dateien) }
 		}).catch((e) => {
 			// Nicht als Ergebnis ablegen: Beim nächsten Versuch kann der Dienst wieder da sein.
 			if (e instanceof SatzFehler) throw new ExportFehler(e.message);

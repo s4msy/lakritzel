@@ -5,7 +5,7 @@ import { kommentare } from './kommentare.ts';
 
 export const KOPF = /^---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
 
-const formel = (tex: string, gross: boolean) =>
+export const formel = (tex: string, gross: boolean) =>
 	katex.renderToString(tex, { displayMode: gross, throwOnError: false, trust: false, strict: false });
 
 /** Sucht das schließende Zeichen und überspringt maskierte Zeichen wie `\$`. */
@@ -17,8 +17,8 @@ function ende(s: string, ab: number, marke: string): number {
 	return -1;
 }
 
-/** `$…$` und `$$…$$` nach den Regeln von Pandoc, damit Vorschau und PDF übereinstimmen. */
-function mathe(md: MarkdownIt) {
+/** `$…$` und `$$…$$` nach den Regeln von Pandoc, damit Anzeige und PDF übereinstimmen. */
+export function mathe(md: MarkdownIt) {
 	md.inline.ruler.after('escape', 'formel', (state, silent) => {
 		const { src, pos } = state;
 		if (src[pos] !== '$') return false;
@@ -76,7 +76,7 @@ function mathe(md: MarkdownIt) {
 }
 
 /** `- [ ]` und `- [x]` werden zu Kästchen. */
-function aufgaben(md: MarkdownIt) {
+export function aufgaben(md: MarkdownIt) {
 	md.core.ruler.after('inline', 'aufgaben', (state) => {
 		state.tokens.forEach((t, i) => {
 			if (t.type !== 'inline' || state.tokens[i - 2]?.type !== 'list_item_open') return;
@@ -94,7 +94,7 @@ function aufgaben(md: MarkdownIt) {
 		`<input type="checkbox" disabled${tokens[i].meta?.an ? ' checked' : ''}> `;
 }
 
-/** Merkt sich die Quellzeile, damit die Vorschau dem Editor folgen kann. */
+/** Merkt sich die Quellzeile, damit die Anzeige der Quelle folgen kann. */
 function zeilen(md: MarkdownIt) {
 	md.core.ruler.push('zeilen', (state) => {
 		for (const t of state.tokens) {

@@ -22,7 +22,15 @@ export interface Auftrag {
 	/** Ordner der Notiz, relativ zur Ablage. Hier läuft LaTeX, damit relative Pfade stimmen. */
 	ordner: string;
 	/** Eingebundene Dateien, Pfade relativ zur Ablage, Inhalt als Base64 */
-	dateien: { pfad: string; inhalt: string }[];
+	dateien: Datei[];
+	/** Vorlage samt Klassen, Schriften und Bildern. `haupt` ist die Pandoc-Vorlage darin. */
+	vorlage?: { haupt: string | null; dateien: Datei[] };
+}
+
+export interface Datei {
+	pfad: string;
+	/** Base64 */
+	inhalt: string;
 }
 
 export interface Satz {
@@ -71,17 +79,25 @@ function darin(wurzel: string, rel: string) {
 	return ziel;
 }
 
+async function auspacken(wurzel: string, dateien: Datei[]) {
+	await mkdir(wurzel, { recursive: true });
+	for (const d of dateien) {
+		const ziel = darin(wurzel, d.pfad);
+		await mkdir(path.dirname(ziel), { recursive: true });
+		await writeFile(ziel, Buffer.from(d.inhalt, 'base64'));
+	}
+}
+
 export async function setzen(a: Auftrag): Promise<Satz> {
 	const bau = await mkdtemp(path.join(tmpdir(), 'satz-'));
 	try {
 		const ablage = path.join(bau, 'ablage');
 		const cwd = darin(ablage, a.ordner);
 		await mkdir(cwd, { recursive: true });
-		for (const d of a.dateien) {
-			const ziel = darin(ablage, d.pfad);
-			await mkdir(path.dirname(ziel), { recursive: true });
-			await writeFile(ziel, Buffer.from(d.inhalt, 'base64'));
-		}
+		await auspacken(ablage, a.dateien);
+		const vorlage = path.join(bau, 'vorlage');
+		await auspacken(vorlage, a.vorlage?.dateien ?? []);
+		const haupt = a.vorlage?.haupt ? darin(vorlage, a.vorlage.haupt) : null;
 		const md = path.join(bau, 'notiz.md');
 		const vorgaben = path.join(bau, 'vorgaben.json');
 		await writeFile(md, a.markdown);
@@ -92,6 +108,7 @@ export async function setzen(a: Auftrag): Promise<Satz> {
 			[
 				md, '-f', a.format, '-t', 'latex', '-s', '-o', `${NAME}.tex`,
 				'--pdf-engine=lualatex', `--metadata-file=${vorgaben}`,
+				...(haupt ? [`--template=${haupt}`] : []),
 				...(a.anheben ? ['--shift-heading-level-by=-1'] : [])
 			],
 			cwd
@@ -104,7 +121,11 @@ export async function setzen(a: Auftrag): Promise<Satz> {
 			['-norc', '-lualatex', '-f', '-interaction=nonstopmode', '-file-line-error', '-no-shell-escape', `${NAME}.tex`],
 			cwd,
 			{
-				TEXINPUTS: `.:${ablage}:`,
+				TEXINPUTS: `.:${vorlage}//:${ablage}:`,
+				TTFONTS: `.:${vorlage}//:${ablage}:`,
+				OPENTYPEFONTS: `.:${vorlage}//:${ablage}:`,
+				BIBINPUTS: `.:${vorlage}//:${ablage}:`,
+				BSTINPUTS: `.:${vorlage}//:${ablage}:`,
 				// Neue Schriftdaten nur für diesen Auftrag, damit keiner den nächsten beeinflusst.
 				TEXMFVAR: path.join(bau, 'texmf-var'),
 				max_print_line: '1000'

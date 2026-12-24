@@ -1,5 +1,5 @@
 import { alsUrl } from './markdown.ts';
-import type { ExportStatus, SpeicherErgebnis, SyncStatus } from './typen.ts';
+import type { ExportStatus, SpeicherErgebnis, SyncStatus, Vorlage } from './typen.ts';
 
 export class ApiFehler extends Error {
 	constructor(
@@ -16,8 +16,8 @@ async function ruf<T>(url: string, methode = 'GET', daten?: unknown, keepalive =
 		r = await fetch(url, {
 			method: methode,
 			keepalive,
-			headers: daten === undefined ? {} : { 'Content-Type': 'application/json' },
-			body: daten === undefined ? undefined : JSON.stringify(daten)
+			headers: daten === undefined || daten instanceof FormData ? {} : { 'Content-Type': 'application/json' },
+			body: daten === undefined ? undefined : daten instanceof FormData ? daten : JSON.stringify(daten)
 		});
 	} catch {
 		throw new ApiFehler(0, 'Der Server ist nicht erreichbar.');
@@ -40,6 +40,14 @@ export const api = {
 	status: () => ruf<SyncStatus>('/api/status'),
 	quittieren: () => ruf<SyncStatus>('/api/status', 'DELETE'),
 	abgleichen: () => ruf<SyncStatus>('/api/sync', 'POST'),
+	vorlagen: () => ruf<Vorlage[]>('/api/templates'),
+	vorlageAusGit: (url: string) => ruf<{ id: string }>('/api/templates', 'POST', { url }),
+	vorlageAusZip: (zip: File) => {
+		const daten = new FormData();
+		daten.set('zip', zip);
+		return ruf<{ id: string }>('/api/templates', 'POST', daten);
+	},
+	vorlageEntfernen: (id: string) => ruf<object>(`/api/templates/${id}`, 'DELETE'),
 	exportStatus: (pfad: string) => ruf<ExportStatus>(`/api/export/${alsUrl(pfad)}`),
 	exportUrl: (pfad: string, format: 'pdf' | 'tex') => `/api/export/${alsUrl(pfad)}?format=${format}`,
 	exportBauen: (pfad: string, format: 'pdf' | 'tex') => ruf<void>(`/api/export/${alsUrl(pfad)}?format=${format}`)

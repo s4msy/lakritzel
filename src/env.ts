@@ -21,6 +21,7 @@ export const variables = defineEnvVars({
 	},
 	DATA_DIR: { description: 'Ablage für Notizen und Exporte', ...text('./data') },
 	SATZ_SOCKET: { description: 'Socket des Satzdienstes (LaTeX)', ...text('./data/satz/satz.sock') },
+	TEMPLATE_DIR: { description: 'Mitgelieferte LaTeX-Vorlagen', ...text('./vorlagen') },
 	GIT_REMOTE_URL: {
 		description: 'HTTPS-Adresse des Notiz-Repos. Leer: nur lokale Commits.',
 		schema: (v) => {

@@ -5,9 +5,11 @@ import path from 'node:path';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { Ablage } from '#lib/server/ablage.ts';
 import { einbindungen } from '#lib/server/einbindungen.ts';
+import { Vorlagen } from '#lib/server/vorlagen.ts';
 import { ersteZeileIstTitel, Exporter, ExportFehler } from '#lib/server/export.ts';
 
 let ablage: Ablage;
+let vorlagen: Vorlagen;
 let dienst: ChildProcess;
 let exporter: Exporter;
 const pdfText = (p: string) => execFileSync('pdftotext', ['-layout', p, '-']).toString();
@@ -19,13 +21,14 @@ beforeAll(async () => {
 		benutzer: '', token: '', autorName: 't', autorEmail: 't@t'
 	});
 	await ablage.starten();
+	vorlagen = new Vorlagen(path.resolve('vorlagen'), path.join(basis, 'vorlagen'));
 	const socket = path.join(basis, 'satz.sock');
 	dienst = spawn(process.execPath, ['satz/server.ts'], {
 		env: { PATH: process.env.PATH, HOME: process.env.HOME, SATZ_SOCKET: socket },
 		stdio: ['ignore', 'pipe', 'inherit']
 	});
 	await new Promise((ok) => dienst.stdout!.once('data', ok));
-	exporter = new Exporter(ablage, path.join(basis, 'export'), socket);
+	exporter = new Exporter(ablage, vorlagen, path.join(basis, 'export'), socket);
 });
 afterAll(() => void dienst?.kill());
 
@@ -54,6 +57,22 @@ test('Notiz mit Formeln, Tabelle, Fußnote und Bild wird zum PDF', async () => {
 	expect(tex).toContain('\\title{Größenmaß}');
 	expect(tex).toContain('\\section{Übersicht}');
 	copyFileSync(pdf, '/tmp/voll.pdf');
+}, 120_000);
+
+test('Mitgelieferte Vorlagen setzen eine Notiz ohne LaTeX-Fehler', async () => {
+	const inhalt = '# Betreff hier\n\nText mit **fett**, ~~alt~~, $a^2$ und `code`.\n- [x] erledigt\n\n| A | B |\n|---|---|\n| 1 | 2 |\n';
+	await ablage.speichern('brief.md', `---\nvorlage: din-brief\nabsender: Erika Muster\nempfaenger: [Beispiel GmbH, 12345 Ort]\n---\n${inhalt}`, null);
+	await ablage.speichern('bericht.md', `---\nvorlage: bericht\nauthor: Erika Muster\ntoc: true\n---\n${inhalt}`, null);
+	await ablage.speichern('leer.md', '---\nvorlage: din-brief\n---\nText', null);
+	for (const n of ['brief', 'bericht', 'leer']) {
+		await exporter.holen(`${n}.md`, 'pdf');
+		expect(await exporter.status(`${n}.md`)).toEqual({ zustand: 'fertig', meldung: null });
+	}
+	const brief = pdfText(await exporter.holen('brief.md', 'pdf'));
+	for (const t of ['Beispiel GmbH', 'Betreff hier', 'Sehr geehrte Damen und Herren', 'Mit freundlichen Grüßen']) expect(brief).toContain(t);
+	await ablage.speichern('fehlt.md', '---\nvorlage: gibtsnicht\n---\nText', null);
+	await expect(exporter.holen('fehlt.md', 'pdf')).rejects.toThrow('nicht installiert');
+	expect((await exporter.status('fehlt.md')).zustand).toBe('fehler');
 }, 120_000);
 
 test('LaTeX-Fehler liefern eine verständliche Meldung', async () => {
@@ -94,7 +113,7 @@ test('Nur genannte Dateien erlaubter Art gehen an den Satzdienst', async () => {
 
 test('Ohne Satzdienst kommt eine klare Meldung und später klappt es wieder', async () => {
 	await ablage.speichern('aus.md', 'Text', null);
-	const ohne = new Exporter(ablage, mkdtempSync(path.join(tmpdir(), 'ohne-')), '/gibt/es/nicht.sock');
+	const ohne = new Exporter(ablage, vorlagen, mkdtempSync(path.join(tmpdir(), 'ohne-')), '/gibt/es/nicht.sock');
 	await expect(ohne.holen('aus.md', 'pdf')).rejects.toThrow('LaTeX-Dienst läuft nicht');
 	expect((await ohne.status('aus.md')).zustand).toBe('fehlt');
 });
