@@ -1,7 +1,7 @@
 import MarkdownItKlasse, { type MarkdownIt } from 'markdown-it';
 import { Mark, type Attrs, type Node } from 'prosemirror-model';
 import { kommentare } from '#lib/kommentare.ts';
-import { aufgaben, KOPF, mathe } from '#lib/markdown.ts';
+import { aufgaben, bildzusatz, KOPF, mathe } from '#lib/markdown.ts';
 import { schema } from './schema.ts';
 
 type Token = ReturnType<MarkdownIt['parse']>[number];
@@ -110,6 +110,7 @@ function kleinteile(md: MarkdownIt) {
 export const md = new MarkdownItKlasse({ html: false, linkify: true })
 	.use(mathe)
 	.use(aufgaben)
+	.use(bildzusatz)
 	.use(kommentare)
 	.use(fussnotentexte)
 	.use(texbloecke)
@@ -123,8 +124,6 @@ md.normalizeLinkText = (s) => s;
 
 class Unbekannt extends Error {}
 
-const ZUSATZ = /^\{[^{}\n]*\}/;
-
 export function inline(tokens: Token[]): Node[] {
 	const aus: Node[] = [];
 	let marken: readonly Mark[] = Mark.none;
@@ -137,10 +136,7 @@ export function inline(tokens: Token[]): Node[] {
 
 	tokens.forEach((t, i) => {
 		switch (t.type) {
-			case 'text': {
-				const davor = tokens[i - 1]?.type === 'image' && ZUSATZ.exec(t.content)?.[0];
-				return text(davor ? t.content.slice(davor.length) : t.content);
-			}
+			case 'text': return text(t.content);
 			case 'softbreak': return text('\n');
 			case 'hardbreak': return knoten('umbruch');
 			case 'code_inline': return text(t.content, schema.marks.codestueck.create().addToSet(marken));
@@ -158,15 +154,13 @@ export function inline(tokens: Token[]): Node[] {
 				return auf('verweis', { ziel: String(t.attrGet('href') ?? ''), titel: String(t.attrGet('title') ?? ''), auto });
 			}
 			case 'link_close': return zu('verweis');
-			case 'image': {
-				const danach = tokens[i + 1];
+			case 'image':
 				return knoten('bild', {
 					ziel: String(t.attrGet('src') ?? ''),
 					text: md.renderer.renderInlineAsText(t.children ?? [], md.options, {}),
 					titel: String(t.attrGet('title') ?? ''),
-					zusatz: (danach?.type === 'text' && ZUSATZ.exec(danach.content)?.[0]) || ''
+					zusatz: String(t.meta?.zusatz ?? '')
 				});
-			}
 			case 'formel': return knoten('formel', { tex: t.content, gross: !!t.meta?.gross });
 			case 'fussnote':
 			case 'befehl': return knoten(t.type, { quelle: t.content });

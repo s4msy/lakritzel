@@ -1,7 +1,7 @@
 import type { Node } from 'prosemirror-model';
 import type { EditorView, NodeView, NodeViewConstructor } from 'prosemirror-view';
 import { zeichneDiagramme } from '#lib/diagramme.ts';
-import { alsUrl, formel, relativ } from '#lib/markdown.ts';
+import { alsUrl, bildbreite, formel, relativ } from '#lib/markdown.ts';
 
 export interface Umstand {
 	pfad: () => string;
@@ -51,7 +51,7 @@ export function ansichten(u: Umstand): Record<string, NodeViewConstructor> {
 				img.src = adresse(u.pfad(), n.attrs.ziel).url;
 				img.alt = n.attrs.text;
 				img.title = n.attrs.titel;
-				img.style.width = /\bwidth=["']?(\d+(?:\.\d+)?(?:%|px|cm|mm|in|pt|em))/.exec(n.attrs.zusatz)?.[1] ?? '';
+				img.style.width = bildbreite(n.attrs.zusatz);
 			});
 		},
 		formel(node) {

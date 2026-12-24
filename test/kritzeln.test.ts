@@ -161,6 +161,8 @@ test('Gelöschter Trenner verbindet zwei Listen nicht', () => {
 test('Bilder, Fußnoten und LaTeX-Befehle überstehen eine Bearbeitung', () => {
 	const text = '![Bild](a.png "T"){width=50%} \\textbf{x {y}} H~2~O[^a] $a|b$ ^[inline]\n';
 	expect(neu(lesen(text).doc)).toBe(text);
+	const breit = '![](a.png){#id_1 .x width="50%"} {kein Zusatz}\n';
+	expect(neu(lesen(breit).doc)).toBe(breit);
 	const zelle = '| $a\\|b$ | `x\\|y` |\n| --- | --- |\n|  | ü |\n';
 	expect(neu(lesen(zelle).doc)).toBe(zelle);
 });

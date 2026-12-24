@@ -7,6 +7,7 @@ import {
 	addColumnAfter, addColumnBefore, addRowAfter, addRowBefore, deleteColumn, deleteRow, deleteTable, isInTable, selectedRect, setCellAttr
 } from 'prosemirror-tables';
 import { liftTarget } from 'prosemirror-transform';
+import { bildbreite } from '#lib/markdown.ts';
 import { schema } from './schema.ts';
 
 export type Stil = 'text' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'code';
@@ -26,6 +27,7 @@ export type Auftrag =
 	| { art: 'sprache'; wert: string }
 	| { art: 'verweis'; ziel: string; text: string }
 	| { art: 'bild'; ziel: string; text: string }
+	| { art: 'breite'; wert: string }
 	| { art: 'tabelle'; spalten: number; zeilen: number }
 	| { art: 'quelle'; was: Quellart; quelle: string; gross: boolean };
 
@@ -38,7 +40,7 @@ export interface Lage {
 	tabelle: boolean;
 	sprache: string | null;
 	verweis: { ziel: string; text: string } | null;
-	bild: { ziel: string; text: string } | null;
+	bild: { ziel: string; text: string; breite: string } | null;
 	quelle: { was: Quellart; quelle: string; gross: boolean } | null;
 	auswahl: string;
 	zurueck: boolean;
@@ -93,7 +95,7 @@ export function lage(state: EditorState): Lage {
 		tabelle: isInTable(state),
 		sprache: block.type === nodes.code ? block.attrs.sprache : null,
 		verweis: link && { ziel: link.marke.attrs.ziel, text: doc.textBetween(link.von, link.bis) },
-		bild: knoten?.type === nodes.bild ? { ziel: a!.ziel, text: a!.text } : null,
+		bild: knoten?.type === nodes.bild ? { ziel: a!.ziel, text: a!.text, breite: bildbreite(a!.zusatz) } : null,
 		quelle:
 			knoten?.type === nodes.formel ? { was: 'formel', quelle: a!.tex, gross: a!.gross }
 			: knoten?.type === nodes.quellblock ? { was: a!.art, quelle: a!.art === 'formel' ? a!.quelle.trim() : a!.quelle, gross: true }
@@ -173,6 +175,17 @@ const bild = (ziel: string, text: string): Command => (state, dispatch, view) =>
 	const s = state.selection;
 	const alt = s instanceof NodeSelection && s.node.type === nodes.bild ? s.node.attrs : {};
 	return fuegeEin(nodes.bild.create({ ...alt, ziel, text }))(state, dispatch, view);
+};
+
+/** Ändert nur die Größe, andere Angaben in der Klammer bleiben. Leer: Originalgröße. */
+const breite = (wert: string): Command => (state, dispatch) => {
+	const s = state.selection;
+	if (!(s instanceof NodeSelection) || s.node.type !== nodes.bild) return false;
+	const rest = s.node.attrs.zusatz.slice(1, -1).replace(/(^|\s)(?:width|height)=(?:"[^"]*"|'[^']*'|\S+)/g, '').trim();
+	const angaben = [rest, wert && `width=${wert}`].filter(Boolean).join(' ');
+	const tr = state.tr.setNodeAttribute(s.from, 'zusatz', angaben && `{${angaben}}`);
+	dispatch?.(tr.setSelection(NodeSelection.create(tr.doc, s.from)));
+	return true;
 };
 
 const verweis = (ziel: string, text: string): Command => (state, dispatch) => {
@@ -323,6 +336,7 @@ export function befehl(a: Auftrag): Command {
 		case 'sprache': return sprache(a.wert);
 		case 'verweis': return verweis(a.ziel, a.text);
 		case 'bild': return bild(a.ziel, a.text);
+		case 'breite': return breite(a.wert);
 		case 'tabelle': return tabelle(a.spalten, a.zeilen);
 		case 'quelle': return quelle(a.was, a.quelle, a.gross);
 	}

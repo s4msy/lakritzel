@@ -381,6 +381,10 @@ $if(graphics)$
   \else\usebox{\pandoc@box}%
   \fi%
 }
+$-- Lakritzel: Pandoc vor 3.2 verlässt sich darauf, sonst werden Bilder verzerrt oder ragen über die Seite
+\def\maxwidth{\ifdim\Gin@nat@width>\linewidth\linewidth\else\Gin@nat@width\fi}
+\def\maxheight{\ifdim\Gin@nat@height>0.9\textheight 0.9\textheight\else\Gin@nat@height\fi}
+\setkeys{Gin}{width=\maxwidth,height=\maxheight,keepaspectratio}
 % Set default figure placement to htbp
 % Make use of float-package and set default placement for figures to H.
 % The option H means 'PUT IT HERE' (as  opposed to the standard h option which means 'You may put it here if you like').

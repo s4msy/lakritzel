@@ -4,6 +4,13 @@ import type { VorlagenFeld } from './typen.ts';
 
 export type Feldwert = string | boolean;
 
+/** Angaben, die zu jeder Notiz passen. Dieselben Namen benutzen auch die Vorlagen. */
+export const ANGABEN: VorlagenFeld[] = [
+	{ name: 'title', titel: 'Titel', art: 'text', hinweis: 'Leer: die Überschrift der Notiz' },
+	{ name: 'author', titel: 'Verfasst von', art: 'text' },
+	{ name: 'date', titel: 'Datum', art: 'text' }
+];
+
 /** Pandoc liest Texte im Kopfbereich als Markdown. „1. Januar“ würde sonst zur Liste. */
 const schuetzen = (s: string) => s.replace(/^(\d+)([.)]\s)/, '$1\\$2').replace(/^([-+*#]+\s)/, '\\$1');
 const freilegen = (s: string) => s.replace(/^(\d+)\\([.)]\s)/, '$1$2').replace(/^\\([-+*#]+\s)/, '$1');

@@ -180,6 +180,7 @@
 		display: block;
 		max-width: 100%;
 		max-height: 13.5em;
+		object-fit: contain;
 		margin: 0 auto;
 	}
 	.satz :global(.gezeichnet svg) {

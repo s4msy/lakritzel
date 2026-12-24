@@ -21,6 +21,13 @@ test('Bilder und Notizlinks werden relativ zur Notiz aufgelöst', () => {
 	expect(relativ('n.md', 'https://a.de/b.png')).toBeNull();
 });
 
+test('Bildbreite in der Schreibweise von Pandoc', () => {
+	const html = rendern('![a](b.png){.x width="50%"} Text {bleibt} ![c](d.png){width=1;color:red}', 'n.md');
+	expect(html).toContain('style="width: 50%"');
+	expect(html.match(/style=/g)).toHaveLength(1);
+	expect(html).toContain('Text {bleibt}');
+});
+
 test('Kopfbereich, Aufgaben, Fußnoten und Zeilennummern', () => {
 	const html = rendern('---\ntitle: "Mein Titel"\n---\n# H\n\n- [x] fertig\n- [ ] offen\n\nText[^1]\n\n[^1]: Fuß', 'n.md');
 	expect(html).toContain('Mein Titel</p>');

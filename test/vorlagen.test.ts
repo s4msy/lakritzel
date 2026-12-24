@@ -82,3 +82,9 @@ test('Notiz ohne Kopfbereich, Rückweg und kaputtes YAML', () => {
 	expect(feldwerte('---\na: "offen\n---\nx', f)).toBeNull();
 	expect(() => kopfSetzen('---\na: "offen\n---\nx', 'bericht', f, {})).toThrow('YAML');
 });
+
+test('Eigene Pandoc-Vorlagen halten Bilder auf der Seite und unverzerrt', () => {
+	for (const id of ['bericht', 'din-brief']) {
+		expect(readFileSync(`vorlagen/${id}/vorlage.latex`, 'utf8')).toMatch(/\\setkeys\{Gin\}\{.*keepaspectratio/);
+	}
+});

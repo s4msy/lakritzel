@@ -3,7 +3,7 @@
 	import { onMount } from 'svelte';
 	import { befehl, lage, type Auftrag, type Lage } from '#lib/kritzeln/befehle.ts';
 	import { Kritzelblatt } from '#lib/kritzeln/editor.ts';
-	import { KOPF } from '#lib/markdown.ts';
+	import { ANGABEN, feldwerte } from '#lib/kopfbereich.ts';
 
 	let {
 		pfad,
@@ -16,7 +16,8 @@
 		beiOeffnen,
 		beiFokus,
 		beiScroll,
-		beiBildern
+		beiBildern,
+		beiAngaben
 	}: {
 		pfad: string;
 		dunkel: boolean;
@@ -29,13 +30,19 @@
 		beiFokus: () => void;
 		beiScroll: (zeile: number) => void;
 		beiBildern: (bilder: File[]) => void;
+		beiAngaben: () => void;
 	} = $props();
 
 	let halter: HTMLDivElement;
 	let blatt: Kritzelblatt | undefined;
 	let titel = $state('');
+	let zeile = $state('');
 
-	const titelAus = (text: string) => /^title\s*:\s*(["']?)(.+?)\1\s*$/m.exec(KOPF.exec(text)?.[1] ?? '')?.[2] ?? '';
+	function kopfLesen(text: string) {
+		const werte = feldwerte(text, ANGABEN);
+		titel = String(werte?.title ?? '');
+		zeile = [werte?.author, werte?.date].filter(Boolean).join(', ');
+	}
 
 	onMount(() => {
 		blatt = new Kritzelblatt(
@@ -61,14 +68,14 @@
 	});
 
 	export function laden(text: string) {
-		titel = titelAus(text);
+		kopfLesen(text);
 		blatt?.laden(text);
 		if (blatt) beiLage(lage(blatt.view.state));
 		halter.scrollTo(0, 0);
 	}
 
 	export function aktualisieren(text: string) {
-		titel = titelAus(text);
+		kopfLesen(text);
 		blatt?.aktualisieren(text);
 	}
 
@@ -95,7 +102,12 @@
 </script>
 
 <div class="halter" bind:this={halter} onscroll={gerollt}>
-	{#if titel}<p class="dokumenttitel" title="Steht im Kopfbereich der Notiz, zu ändern in der Ansicht „Markdown“">{titel}</p>{/if}
+	{#if titel || zeile}
+		<button type="button" class="kopf" title="Titel und Autor ändern" onclick={beiAngaben}>
+			{#if titel}<span class="dokumenttitel">{titel}</span>{/if}
+			{#if zeile}<span class="zeile">{zeile}</span>{/if}
+		</button>
+	{/if}
 </div>
 
 <style>
@@ -114,10 +126,24 @@
 	.halter :global(.blatt :first-child) {
 		margin-top: 0;
 	}
+	.kopf {
+		display: block;
+		width: min(42rem, 100% - 2 * var(--space-4));
+		margin: var(--space-5) auto 0;
+		padding: 0;
+		border-color: transparent;
+		text-align: left;
+		white-space: normal;
+		overflow-wrap: anywhere;
+		cursor: pointer;
+	}
+	.kopf span {
+		display: block;
+	}
+	.zeile {
+		color: var(--color-muted);
+	}
 	.dokumenttitel {
-		max-width: 44rem;
-		margin: 0 auto;
-		padding: var(--space-5) var(--space-4) 0;
 		font-size: 2rem;
 		font-weight: 700;
 		line-height: 1.2;

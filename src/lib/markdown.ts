@@ -75,6 +75,23 @@ export function mathe(md: MarkdownIt) {
 	md.renderer.rules.formel = (tokens, i) => formel(tokens[i].content, !!tokens[i].meta?.gross);
 }
 
+/** Breite aus Angaben wie `{width=50%}` hinter einem Bild. Leer: keine. */
+export const bildbreite = (zusatz: string) =>
+	/(?:^\{|\s)width=["']?(\d+(?:\.\d+)?(?:%|px|cm|mm|in|pt|em))/.exec(zusatz)?.[1] ?? '';
+
+/** `![](bild.png){width=50%}`, die Schreibweise von Pandoc. */
+export function bildzusatz(md: MarkdownIt) {
+	md.inline.ruler.after('image', 'bildzusatz', (state, silent) => {
+		const bild = state.tokens.at(-1);
+		if (silent || state.src[state.pos] !== '{' || state.pending || bild?.type !== 'image' || bild.meta?.zusatz) return false;
+		const zusatz = /^\{[^{}\n]*\}/.exec(state.src.slice(state.pos, state.posMax))?.[0];
+		if (!zusatz) return false;
+		bild.meta = { ...bild.meta, zusatz };
+		state.pos += zusatz.length;
+		return true;
+	});
+}
+
 /** `- [ ]` und `- [x]` werden zu Kästchen. */
 export function aufgaben(md: MarkdownIt) {
 	md.core.ruler.after('inline', 'aufgaben', (state) => {
@@ -107,6 +124,7 @@ export const md = new MarkdownItKlasse({ html: false, linkify: true, typographer
 	.use(fussnoten)
 	.use(mathe)
 	.use(aufgaben)
+	.use(bildzusatz)
 	.use(kommentare)
 	.use(zeilen);
 
@@ -136,6 +154,8 @@ md.renderer.rules.image = (tokens, i, o, env, self) => {
 	const t = tokens[i];
 	const lokal = relativ(String(env?.pfad ?? ''), String(t.attrGet('src') ?? ''));
 	if (lokal !== null) t.attrSet('src', `/files/${alsUrl(lokal)}`);
+	const breite = bildbreite(String(t.meta?.zusatz ?? ''));
+	if (breite) t.attrSet('style', `width: ${breite}`);
 	t.attrSet('alt', self.renderInlineAsText(t.children ?? [], o, env));
 	// Folien brauchen ihre Bilder sofort, auch für den Druck.
 	if (!env?.folie) t.attrSet('loading', 'lazy');

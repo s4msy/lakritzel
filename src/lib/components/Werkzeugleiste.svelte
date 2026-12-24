@@ -7,7 +7,8 @@
 		beiAuftrag,
 		beiDialog,
 		praesentation,
-		beiPraesentation
+		beiPraesentation,
+		beiAngaben
 	}: {
 		/** Fehlt, solange im Markdown-Text gearbeitet wird. */
 		lage: Lage | null;
@@ -15,6 +16,7 @@
 		beiDialog: (art: Dialogart) => void;
 		praesentation: boolean;
 		beiPraesentation: () => void;
+		beiAngaben: () => void;
 	} = $props();
 
 	interface Knopf {
@@ -116,6 +118,7 @@
 		<div class="gruppe" role="group" aria-label={g.name}>{#each g.knoepfe as k (k.name)}{@render knopf(k)}{/each}</div>
 	{/each}
 	<div class="gruppe" role="group" aria-label="Notiz">
+		{@render knopf({ name: 'Titel und Autor', symbol: 'M4 4h16v16H4zM8 9h8M8 13h5M8 16h3', tu: beiAngaben })}
 		<button
 			type="button"
 			class="breit"

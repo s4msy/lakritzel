@@ -6,6 +6,7 @@
 	import { adresse } from '#lib/kritzeln/ansichten.ts';
 	import type { Auftrag, Lage, Tabellenbefehl } from '#lib/kritzeln/befehle.ts';
 	import { verweisZu, type Dialogart } from '#lib/kritzeln/dialog.ts';
+	import Angaben from './Angaben.svelte';
 	import Editor from './Editor.svelte';
 	import Einfuegen from './Einfuegen.svelte';
 	import Kritzeln from './Kritzeln.svelte';
@@ -34,6 +35,7 @@
 	let editor: Editor;
 	let kritzeln: Kritzeln;
 	let einfuegen: Einfuegen;
+	let angaben: Angaben;
 	let lage = $state.raw<Lage | null>(null);
 	let zuletzt = $state<'text' | 'kritzeln'>('kritzeln');
 	const aktiv = $derived(ansicht === 'beides' ? zuletzt : ansicht);
@@ -125,6 +127,12 @@
 		kritzeln.aktualisieren(neu);
 	}
 
+	function kopfUebernehmen(neu: string) {
+		if (neu === text) return;
+		aktualisieren(neu);
+		beiAenderung(neu);
+	}
+
 	function auftrag(a: Auftrag) {
 		(aktiv === 'text' ? editor : kritzeln).fuehreAus(a);
 	}
@@ -180,7 +188,7 @@
 </script>
 
 <div class="rahmen">
-	<Werkzeugleiste lage={aktiv === 'text' ? null : lage} beiAuftrag={auftrag} beiDialog={dialog} {praesentation} {beiPraesentation} />
+	<Werkzeugleiste lage={aktiv === 'text' ? null : lage} beiAuftrag={auftrag} beiDialog={dialog} {praesentation} {beiPraesentation} beiAngaben={() => angaben.oeffnen(text)} />
 	<div class="flaeche {ansicht}">
 		<section class="links" aria-label="Markdown" {@attach bedient('text')}>
 			<Editor
@@ -204,6 +212,7 @@
 				beiBearbeiten={bearbeiten}
 				beiOeffnen={oeffne}
 				beiBildern={hochladen}
+				beiAngaben={() => angaben.oeffnen(text)}
 				beiScroll={(z) => gerollt('kritzeln', z)}
 				beiFokus={() => {
 					nachziehen();
@@ -243,6 +252,14 @@
 				{#if lage.bild}<button type="button" onclick={() => dialog('bild')}>Austauschen</button>{/if}
 				<button type="button" onclick={bearbeiten}>{lage.bild ? 'Beschreibung' : lage.quelle!.was === 'formel' ? 'Formel' : lage.quelle!.was === 'diagramm' ? 'Diagramm' : 'Quelltext'} bearbeiten</button>
 			{/if}
+			{#if lage.bild}
+				<div class="breite" role="group" aria-label="Breite des Bildes">
+					<span>Breite</span>
+					{#each ['25%', '50%', '75%', '100%', ''] as wert (wert)}
+						<button type="button" aria-pressed={lage.bild.breite === wert} onclick={() => auftrag({ art: 'breite', wert })}>{wert.replace('%', ' %') || 'Original'}</button>
+					{/each}
+				</div>
+			{/if}
 			{#if lage.sprache !== null}
 				<label>Sprache <input value={lage.sprache} placeholder="z. B. python" autocomplete="off" onchange={(e) => auftrag({ art: 'sprache', wert: e.currentTarget.value })} /></label>
 			{/if}
@@ -254,6 +271,7 @@
 		</div>
 	{/if}
 </div>
+<Angaben bind:this={angaben} beiUebernahme={kopfUebernehmen} />
 <Einfuegen bind:this={einfuegen} {pfad} {notizen} beiSchluss={(a) => (a ? auftrag(a) : (aktiv === 'text' ? editor : kritzeln).fokus())} />
 
 <style>
@@ -305,6 +323,20 @@
 	.kontext input {
 		width: 10rem;
 		min-height: 2.25rem;
+	}
+	.breite {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		margin-left: var(--space-3);
+	}
+	.breite span {
+		margin-right: var(--space-1);
+		color: var(--color-muted);
+	}
+	.breite [aria-pressed='true'] {
+		border-color: var(--color-primary);
+		color: var(--color-primary);
 	}
 	.ziel {
 		max-width: 22rem;
