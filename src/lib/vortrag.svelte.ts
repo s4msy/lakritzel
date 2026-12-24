@@ -1,5 +1,6 @@
-import { api } from './api.ts';
+import { Abgleich } from './abgleich.ts';
 import { folien, type Folie } from './folien.ts';
+import { Lager, textVon } from './lager.ts';
 
 interface Stand {
 	i: number;
@@ -20,7 +21,8 @@ export class Vortrag {
 	readonly folie = $derived(this.folien[this.i]);
 	readonly naechste = $derived(this.folien[this.i + 1]);
 
-	#hash = '';
+	#inhalt: string | null = null;
+	#abgleich = new Abgleich(new Lager());
 	#kanal: BroadcastChannel;
 
 	constructor(pfad: string, start = 0) {
@@ -35,11 +37,11 @@ export class Vortrag {
 
 	async laden() {
 		try {
-			const n = await api.lesen(this.pfad);
+			const inhalt = textVon(await this.#abgleich.lesen(this.pfad));
 			this.fehler = null;
-			if (n.hash === this.#hash) return;
-			this.#hash = n.hash;
-			this.folien = folien(n.inhalt, this.pfad);
+			if (inhalt === this.#inhalt) return;
+			this.#inhalt = inhalt;
+			this.folien = folien(inhalt, this.pfad);
 			this.#setze(this);
 			// Ein neues Fenster übernimmt den Stand der schon offenen.
 			if (!this.geladen) this.#kanal.postMessage('wo?');

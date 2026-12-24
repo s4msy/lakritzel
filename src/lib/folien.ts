@@ -1,4 +1,5 @@
-import { alsUrl, KOPF, md, relativ } from './markdown.ts';
+import { KOPF, md, relativ } from './markdown.ts';
+import { alsUrl } from './pfade.ts';
 
 export interface Folie {
 	html: string;

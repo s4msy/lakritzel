@@ -178,3 +178,24 @@ test('Mit der Notiz gehen nur ihre eigenen Bilder aus images', async () => {
 	expect(readdirSync(path.join(a.ordner, 'images')).sort()).toEqual(['fremd.png', 'latex.png']);
 	await expect(a.loeschen('b.md')).rejects.toThrow('nicht gefunden');
 });
+
+test('Bringt der Browser seine Basis mit, wird zusammengeführt, bei Widerspruch entsteht genau eine Kopie', async () => {
+	const zeilen = Array.from({ length: 9 }, (_, i) => `Zeile ${i}`);
+	const alt = zeilen.join('\n');
+	const a = await neu('a', '');
+	const { hash } = await a.speichern('n.md', alt, null);
+	await a.speichern('n.md', zeilen.with(0, 'dort').join('\n'), hash);
+	const r = await a.speichern('n.md', zeilen.with(8, 'hier').join('\n'), hash, alt);
+	const beides = zeilen.with(0, 'dort').with(8, 'hier').join('\n');
+	expect(r).toMatchObject({ pfad: 'n.md', konflikt: false, zusammengefuehrt: { inhalt: beides } });
+	expect(await a.lesen('n.md')).toEqual(r.zusammengefuehrt);
+	// Eine Basis, die nicht zum Hash passt, zählt nicht.
+	expect((await a.speichern('n.md', 'x', hash, 'erfunden')).konflikt).toBe(true);
+	const k = await a.speichern('n.md', zeilen.with(0, 'hier').join('\n'), hash, alt);
+	expect(k.konflikt).toBe(true);
+	// Die Antwort ging verloren, der Browser sendet noch einmal.
+	expect(await a.speichern('n.md', zeilen.with(0, 'hier').join('\n'), hash, alt)).toEqual(k);
+	expect((await a.lesen('n.md')).inhalt).toBe(beides);
+	expect(await a.liste()).toHaveLength(3);
+	expect(await a.verzeichnis()).toMatchObject({ 'n.md': r.zusammengefuehrt!.hash, [k.pfad]: k.hash });
+});

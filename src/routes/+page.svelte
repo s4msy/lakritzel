@@ -2,14 +2,21 @@
 	import { onMount, tick } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api, ApiFehler } from '#lib/api.ts';
+	import { Abgleich } from '#lib/abgleich.ts';
+	import { api, ApiFehler, ohneVerbindung } from '#lib/api.ts';
 	import Schreibflaeche from '#lib/components/Schreibflaeche.svelte';
 	import Vorlagen from '#lib/components/Vorlagen.svelte';
-	import { ANSICHTEN, type Ansicht } from '#lib/constants.ts';
+	import { ANSICHTEN, BILDLAGER, SENDEN, type Ansicht } from '#lib/constants.ts';
 	import { istPraesentation, praesentationSetzen } from '#lib/kopfbereich.ts';
-	import type { ExportStatus, SyncStatus } from '#lib/typen.ts';
+	import { Lager, type Nachricht, textVon } from '#lib/lager.ts';
+	import { pruefeNotizPfad } from '#lib/pfade.ts';
+	import type { ExportStatus, Fassung, SyncStatus } from '#lib/typen.ts';
 
-	const SPEICHERPAUSE = 1200;
+	/** So lange nach dem letzten Tastendruck geht der Text zum Server. Auf dem Gerät liegt er sofort. */
+	const SENDEPAUSE = 1200;
+
+	const lager = new Lager();
+	const abgleich = new Abgleich(lager);
 
 	function gemerkteAnsicht(): Ansicht {
 		const a = localStorage.getItem('ansicht') ?? '';
@@ -22,8 +29,14 @@
 	let filter = $state('');
 	let pfad = $state<string | null>(null);
 	let text = $state('');
-	let gespeichert = $state('');
-	let basis = '';
+	/** Stand des Textes im Lager auf diesem Gerät */
+	let gesichert = $state('');
+	/** Serverfassung, auf der `gesichert` beruht */
+	let basis: Fassung | null = null;
+	/** Notizen, die der Server noch nicht hat */
+	let offene = $state<string[]>([]);
+	let offline = $state(!navigator.onLine);
+	let dauerhaft = $state(lager.dauerhaft);
 	let sync = $state<SyncStatus | null>(null);
 	let pdf = $state<ExportStatus | null>(null);
 	let pdfLaeuft = $state(false);
@@ -42,7 +55,9 @@
 	let dialogFehler = $state<string | null>(null);
 
 	const praesentation = $derived(istPraesentation(text));
-	const schmutzig = $derived(pfad !== null && text !== gespeichert);
+	const schmutzig = $derived(pfad !== null && text !== gesichert);
+	const uebertragen = $derived(!schmutzig && (pfad === null || !offene.includes(pfad)));
+	const stand = $derived(uebertragen ? 'Gespeichert' : offline && dauerhaft && !schmutzig ? 'Offline gesichert' : 'Ungespeichert');
 	const gruppen = $derived.by(() => {
 		const f = filter.trim().toLocaleLowerCase('de');
 		const g = new Map<string, string[]>([['', []]]);
@@ -54,63 +69,96 @@
 		return [...g].filter(([, e]) => e.length);
 	});
 	const syncText = $derived.by(() => {
+		if (offline) return !offene.length ? 'Offline' : offene.length === 1 ? 'Offline, 1 Notiz wartet' : `Offline, ${offene.length} Notizen warten`;
 		if (!sync) return '';
 		if (sync.zustand === 'laeuft') return 'Gleicht ab …';
 		if (sync.zustand === 'fehler') return 'Abgleich fehlgeschlagen';
 		if (sync.zustand === 'offen') return 'Abgleich steht an';
 		return sync.remote ? 'Mit Git abgeglichen' : 'Lokal in Git gesichert';
 	});
+	const NUR_ONLINE = 'Geht erst wieder mit Netz';
 	const name = (p: string) => p.slice(p.lastIndexOf('/') + 1).replace(/\.md$/i, '');
 	const adresse = (p: string) => `/?notiz=${encodeURIComponent(p)}`;
 
 	function melde(e: unknown) {
+		offline = ohneVerbindung(e);
+		// Ohne Netz ist das kein Fehler, solange der Text auf dem Gerät liegt.
+		if (offline && dauerhaft) return;
 		abgemeldet = e instanceof ApiFehler && e.status === 401;
 		fehler = (e as Error).message;
 	}
 
-	/* ---------- Speichern ---------- */
+	/* ---------- Speichern: erst auf dem Gerät, dann auf dem Server ---------- */
 
-	let speicherTimer: ReturnType<typeof setTimeout> | undefined;
-	let speicherlauf: Promise<boolean> | null = null;
+	let sendeTimer: ReturnType<typeof setTimeout> | undefined;
+	let sicherlauf: Promise<boolean> | null = null;
 
 	function beiAenderung(neu: string) {
 		text = neu;
-		clearTimeout(speicherTimer);
-		speicherTimer = setTimeout(speichern, SPEICHERPAUSE);
+		void sichern();
+		clearTimeout(sendeTimer);
+		sendeTimer = setTimeout(speichern, SENDEPAUSE);
 	}
 
-	/** Speichert, bis nichts mehr offen ist. Falsch, wenn der Server nicht mitspielt. */
-	function speichern(): Promise<boolean> {
-		clearTimeout(speicherTimer);
-		if (speicherlauf) return speicherlauf;
+	/** Legt den Text auf dem Gerät ab. Falsch, wenn selbst das nicht geht. */
+	function sichern(): Promise<boolean> {
+		if (sicherlauf) return sicherlauf;
 		const lauf = (async () => {
 			try {
-				while (pfad !== null && text !== gespeichert) {
-					const stand = text;
-					const r = await api.speichern(pfad, stand, basis);
-					gespeichert = stand;
-					basis = r.hash;
-					pdf = null;
-					if (r.konflikt) {
-						hinweis = `„${name(pfad)}“ wurde anderswo geändert. Dein Text liegt jetzt in „${name(r.pfad)}“, die andere Fassung ist unverändert.`;
-						pfad = r.pfad;
-						liste = await api.liste();
-						await goto(adresse(r.pfad), { replace: true, reset: false });
+				while (pfad !== null && text !== gesichert) {
+					const [p, neu] = [pfad, text];
+					const ziel = await lager.schreiben(p, neu, gesichert, basis);
+					// Ist die Notiz unterdessen umgezogen, schreibt die nächste Runde unter dem neuen Namen.
+					if (p !== pfad) continue;
+					gesichert = neu;
+					if (ziel !== p) {
+						hinweis = `„${name(p)}“ ist noch in einem anderen Tab offen. Dein Text liegt jetzt in „${name(ziel)}“.`;
+						await umsteigen(ziel);
 					}
 				}
-				fehler = null;
 				return true;
 			} catch (e) {
 				melde(e);
-				clearTimeout(speicherTimer);
-				if (!(e instanceof ApiFehler && e.status === 401)) speicherTimer = setTimeout(speichern, 10_000);
 				return false;
+			} finally {
+				dauerhaft = lager.dauerhaft;
 			}
 		})();
-		speicherlauf = lauf;
-		// Erst nach der Zuweisung freigeben, auch wenn es nichts zu speichern gab.
-		void lauf.finally(() => (speicherlauf = null));
+		sicherlauf = lauf;
+		// Erst nach der Zuweisung freigeben, auch wenn es nichts zu sichern gab.
+		void lauf.finally(() => (sicherlauf = null));
 		return lauf;
+	}
+
+	/** Sichert und sendet alles. Falsch, wenn danach noch etwas auf den Server wartet. */
+	async function speichern(keepalive = false): Promise<boolean> {
+		clearTimeout(sendeTimer);
+		if (!(await sichern())) return false;
+		if (!(await lager.offene()).length) {
+			offene = [];
+			return true;
+		}
+		try {
+			await abgleich.senden(keepalive === true);
+			offline = false;
+			fehler = null;
+			return true;
+		} catch (e) {
+			melde(e);
+			if (offline) void spaeterSenden();
+			return false;
+		} finally {
+			offene = await lager.offene();
+		}
+	}
+
+	/** Bittet den Browser, bei der nächsten Verbindung selbst zu senden, und den Speicher nicht aufzuräumen. */
+	async function spaeterSenden() {
+		void navigator.storage?.persist?.().catch(() => {});
+		const sw = (await navigator.serviceWorker?.getRegistration()) as
+			| (ServiceWorkerRegistration & { sync?: { register(name: string): Promise<void> } })
+			| undefined;
+		await sw?.sync?.register(SENDEN).catch(() => {});
 	}
 
 	async function abgleichen() {
@@ -120,7 +168,44 @@
 			await uebernehmen(await api.abgleichen());
 		} catch (e) {
 			melde(e);
+			if (sync?.zustand === 'laeuft') sync = { ...sync, zustand: 'offen' };
 		}
+	}
+
+	/* ---------- Das Lager meldet sich, auch aus anderen Tabs ---------- */
+
+	async function umsteigen(ziel: string) {
+		pfad = ziel;
+		pdf = null;
+		basis = (await lager.lesen(ziel))?.server ?? null;
+		await goto(adresse(ziel), { replace: true, reset: false });
+	}
+
+	async function beiNachricht(n: Nachricht) {
+		offene = await lager.offene();
+		if (n.art === 'umgezogen') {
+			if (n.von !== pfad) return;
+			hinweis = `„${name(n.von)}“ wurde anderswo geändert. Dein Text liegt jetzt in „${name(n.nach)}“, die andere Fassung ist unverändert.`;
+			await umsteigen(n.nach);
+			await auffrischen();
+			return;
+		}
+		if (n.pfade.some((p) => !liste.includes(p)) || !dauerhaft) liste = await lager.liste();
+		if (pfad && n.pfade.includes(pfad)) await auffrischen();
+	}
+
+	/** Zeigt, was inzwischen im Lager steht, sofern hier niemand mitten im Tippen ist. */
+	async function auffrischen() {
+		const [p, vorher] = [pfad, gesichert];
+		if (p === null) return;
+		const e = await lager.lesen(p);
+		if (!e || p !== pfad || gesichert !== vorher || schmutzig || sicherlauf) return;
+		if (basis?.hash !== e.server?.hash) pdf = null;
+		basis = e.server;
+		const neu = textVon(e);
+		if (neu === text) return;
+		text = gesichert = neu;
+		flaeche?.aktualisieren(neu);
 	}
 
 	/* ---------- Notiz öffnen ---------- */
@@ -130,29 +215,34 @@
 	async function oeffnen(neu: string | null) {
 		if (neu === pfad) return;
 		const lauf = ++ladelauf;
-		if (!(await speichern())) {
+		if (!(await sichern())) {
 			if (pfad) await goto(adresse(pfad), { replace: true });
 			return;
 		}
+		void speichern();
 		if (lauf !== ladelauf) return;
 		if (neu === null) {
 			pfad = null;
 			return;
 		}
 		try {
-			const n = await api.lesen(neu);
-			if (lauf !== ladelauf) return;
+			const e = await abgleich.lesen(neu, offline);
+			// Bis hierhin kann in der alten Notiz noch etwas dazugekommen sein.
+			if (lauf !== ladelauf || !(await sichern())) return;
 			pfad = neu;
-			text = gespeichert = n.inhalt;
-			basis = n.hash;
+			text = gesichert = textVon(e);
+			basis = e.server;
 			pdf = null;
 			leiste = false;
 			await tick();
-			flaeche?.laden(n.inhalt);
+			flaeche?.laden(text);
 			void exportStand();
+			// Was sich während des Ladens getan hat
+			void auffrischen();
 		} catch (e) {
 			if (lauf !== ladelauf) return;
 			melde(e);
+			fehler = (e as Error).message;
 			pfad = null;
 		}
 	}
@@ -163,33 +253,28 @@
 	});
 
 	beforeNavigate((n) => {
-		if (n.willUnload && schmutzig) n.cancel();
+		if (n.willUnload && (schmutzig || (!dauerhaft && offene.length))) n.cancel();
 	});
 
 	/* ---------- Stand des Servers ---------- */
 
+	let gespiegelt: string | null = null;
+
 	async function uebernehmen(neu: SyncStatus) {
-		const alt = sync?.stand;
 		sync = neu;
-		if (neu.stand === alt) return;
-		liste = await api.liste();
+		if (neu.stand === gespiegelt) return;
+		await abgleich.spiegeln();
+		gespiegelt = neu.stand;
+		liste = await lager.liste();
 		const p = pfad;
-		if (p === null || schmutzig) return;
-		if (!liste.includes(p)) {
-			hinweis = `„${name(p)}“ wurde auf einem anderen Gerät gelöscht oder umbenannt.`;
-			await goto('/', { replace: true });
-			return;
-		}
-		const n = await api.lesen(p);
-		if (p !== pfad || schmutzig || speicherlauf || n.hash === basis) return;
-		basis = n.hash;
-		text = gespeichert = n.inhalt;
-		flaeche?.aktualisieren(n.inhalt);
+		if (p === null || schmutzig || liste.includes(p)) return;
+		hinweis = `„${name(p)}“ wurde auf einem anderen Gerät gelöscht oder umbenannt.`;
+		await goto('/', { replace: true });
 	}
 
 	async function exportStand() {
 		const p = pfad;
-		if (p === null) return;
+		if (p === null || offline) return;
 		const s = await api.exportStatus(p).catch(() => null);
 		if (p === pfad) pdf = s;
 	}
@@ -197,7 +282,13 @@
 	async function nachsehen() {
 		if (document.hidden) return;
 		try {
-			await uebernehmen(await api.status());
+			const neu = await api.status();
+			// Nach einer Funkpause kann sich auf dem Server auch ohne neuen Commit etwas getan haben.
+			if (offline) gespiegelt = null;
+			if (abgemeldet) fehler = null;
+			offline = abgemeldet = false;
+			if ((await lager.offene()).length && !(await speichern())) return;
+			await uebernehmen(neu);
 			if (pdf?.zustand !== 'fertig' && !pdfLaeuft) await exportStand();
 		} catch (e) {
 			melde(e);
@@ -212,39 +303,31 @@
 		};
 		farbe();
 		dunkles.addEventListener('change', farbe);
+		void lager.liste().then((l) => (liste = l));
+		void lager.offene().then((o) => (offene = o));
+		const taub = lager.hoeren((n) => void beiNachricht(n));
 		void nachsehen();
+		void navigator.serviceWorker?.ready.then((sw) => sw.active?.postMessage('seiten'));
+		const verbunden = () => void nachsehen();
+		const getrennt = () => (offline = true);
+		addEventListener('online', verbunden);
+		addEventListener('offline', getrennt);
 		const takt = setInterval(nachsehen, 8000);
 		const sicht = () => {
 			if (!document.hidden) return void abgleichen();
 			// Beim Wegwischen am Handy bleibt oft keine Zeit für einen normalen Aufruf.
-			if (schmutzig && !speicherlauf && text.length < 20_000) void speichernBeimGehen();
-			else void speichern();
+			if (schmutzig || offene.length) void speichern(true);
 		};
 		document.addEventListener('visibilitychange', sicht);
 		return () => {
+			taub();
 			clearInterval(takt);
+			removeEventListener('online', verbunden);
+			removeEventListener('offline', getrennt);
 			document.removeEventListener('visibilitychange', sicht);
 			dunkles.removeEventListener('change', farbe);
 		};
 	});
-
-	function speichernBeimGehen() {
-		clearTimeout(speicherTimer);
-		const [p, stand] = [pfad!, text];
-		speicherlauf = api
-			.speichern(p, stand, basis, true)
-			.then((r) => {
-				if (r.konflikt) {
-					pfad = r.pfad;
-					void goto(adresse(r.pfad), { replace: true });
-				}
-				gespeichert = stand;
-				basis = r.hash;
-				return true;
-			})
-			.catch((e) => (melde(e), false))
-			.finally(() => (speicherlauf = null));
-	}
 
 	function ansichtWaehlen(neu: Ansicht) {
 		ansicht = neu;
@@ -270,6 +353,7 @@
 		try {
 			if (!(await speichern())) {
 				fenster?.close();
+				if (offline) hinweis = 'Exportieren geht erst wieder mit Netz.';
 				return;
 			}
 			await api.exportBauen(p, format);
@@ -300,7 +384,8 @@
 		const p = pfad!;
 		// Wie beim PDF: Das Fenster muss direkt beim Klick aufgehen.
 		const fenster = window.open('', '_blank');
-		if (!(await speichern())) return fenster?.close();
+		// Der Vortrag liest aus demselben Lager. Nur wenn das nicht hält, muss der Text erst zum Server.
+		if (!(dauerhaft ? await sichern() : await speichern())) return fenster?.close();
 		const url = `/${ziel}?notiz=${encodeURIComponent(p)}`;
 		if (fenster) fenster.location.href = url;
 		else location.href = url;
@@ -319,42 +404,85 @@
 	async function dialogAusfuehren(e: SubmitEvent) {
 		e.preventDefault();
 		dialogFehler = null;
-		const ziel = `${dialogName.trim().replace(/\.md$/i, '')}.md`;
 		try {
-			if (dialogArt === 'neu') {
-				const r = await api.speichern(ziel, `# ${name(ziel)}\n\n`, null);
-				liste = await api.liste();
-				await goto(adresse(r.pfad));
-			} else {
-				if (dialogArt === 'umbenennen' && ziel === pfad) return dialog.close();
-				if (!(await speichern())) return dialog.close();
-				const alt = pfad!;
-				if (dialogArt === 'umbenennen') {
-					const r = await api.umbenennen(alt, ziel);
-					pfad = r.pfad;
-					pdf = null;
-					// Beim Umzug in einen anderen Ordner passt der Server die Wege zu den Bildern an.
-					const n = await api.lesen(r.pfad);
-					if (n.hash !== basis) {
-						basis = n.hash;
-						text = gespeichert = n.inhalt;
-						await tick();
-						flaeche?.aktualisieren(n.inhalt);
-					}
-					sync = await api.status();
-					liste = await api.liste();
-					await goto(adresse(r.pfad), { replace: true });
-				} else {
-					await api.loeschen(alt);
-					pfad = null;
-					liste = await api.liste();
-					await goto('/', { replace: true });
-				}
+			if (dialogArt === 'loeschen') await loeschen();
+			else {
+				const ziel = pruefeNotizPfad(`${dialogName.trim().replace(/\.md$/i, '')}.md`);
+				if (dialogArt === 'neu') await anlegen(ziel);
+				else if (ziel !== pfad) await umbenennen(ziel);
 			}
 			dialog.close();
 		} catch (e) {
 			dialogFehler = (e as Error).message;
 		}
+	}
+
+	async function anlegen(ziel: string) {
+		const inhalt = `# ${name(ziel)}\n\n`;
+		if (await lager.lesen(ziel)) throw new Error('Diese Notiz gibt es schon');
+		let versucht: string | null = null;
+		if (!offline) {
+			try {
+				await api.speichern(ziel, inhalt, null);
+			} catch (e) {
+				if (!ohneVerbindung(e)) throw e;
+				melde(e);
+				versucht = inhalt;
+			}
+		}
+		if (offline) {
+			await lager.anlegen(ziel, inhalt, versucht);
+			void spaeterSenden();
+		} else await abgleich.lesen(ziel);
+		liste = await lager.liste();
+		await goto(adresse(ziel));
+	}
+
+	async function umbenennen(ziel: string) {
+		if (!(await speichern())) throw new Error('Umbenennen geht erst, wenn die Notiz auf dem Server ist.');
+		const alt = pfad!;
+		const r = await api.umbenennen(alt, ziel);
+		// Beim Umzug in einen anderen Ordner passt der Server die Wege zu den Bildern an.
+		const e = await abgleich.lesen(r.pfad);
+		pfad = r.pfad;
+		pdf = null;
+		basis = e.server;
+		const neu = textVon(e);
+		if (neu !== text) {
+			text = gesichert = neu;
+			await tick();
+			flaeche?.aktualisieren(neu);
+		}
+		await lager.entfernen(alt);
+		liste = await lager.liste();
+		await goto(adresse(r.pfad), { replace: true });
+		sync = await api.status();
+	}
+
+	async function loeschen() {
+		if (!(await speichern())) throw new Error('Löschen geht erst, wenn die Notiz auf dem Server ist.');
+		const alt = pfad!;
+		await api.loeschen(alt);
+		pfad = null;
+		await lager.entfernen(alt);
+		liste = await lager.liste();
+		await goto('/', { replace: true });
+	}
+
+	/** Beim Abmelden bleibt nichts auf dem Gerät zurück. */
+	async function abmelden(e: SubmitEvent) {
+		e.preventDefault();
+		const formular = e.currentTarget as HTMLFormElement;
+		if (!(await speichern()) || offline) {
+			hinweis = offene.length
+				? 'Abmelden löscht die Notizen von diesem Gerät. Einige sind noch nicht auf dem Server, versuch es mit Netz noch einmal.'
+				: 'Abmelden geht erst wieder mit Netz.';
+			leiste = false;
+			return;
+		}
+		await lager.leeren();
+		await globalThis.caches?.delete(BILDLAGER);
+		formular.submit();
 	}
 
 	async function konflikteGelesen() {
@@ -383,8 +511,8 @@
 			{/each}
 		</div>
 		<div class="navfuss">
-			<button class="sync" onclick={abgleichen} disabled={sync?.zustand === 'laeuft'} title="Jetzt abgleichen">
-				<span class="punkt {sync?.zustand}"></span>{syncText || 'Abgleichen'}
+			<button class="sync" onclick={abgleichen} disabled={sync?.zustand === 'laeuft' && !offline} title="Jetzt abgleichen">
+				<span class="punkt {offline ? '' : sync?.zustand}"></span>{syncText || 'Abgleichen'}
 			</button>
 			<button class="farbe" onclick={farbwechsel} aria-label={dunkel ? 'Zu hellem Design wechseln' : 'Zu dunklem Design wechseln'} title={dunkel ? 'Dunkles Design ist an' : 'Helles Design ist an'}>
 				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -396,7 +524,7 @@
 					{/if}
 				</svg>
 			</button>
-			<form method="POST" action="/logout"><button>Abmelden</button></form>
+			<form method="POST" action="/logout" onsubmit={abmelden}><button>Abmelden</button></form>
 		</div>
 	</nav>
 	{#if leiste}<button class="schleier" aria-label="Liste schließen" onclick={() => (leiste = false)}></button>{/if}
@@ -406,7 +534,7 @@
 			<button class="menue" aria-expanded={leiste} onclick={() => (leiste = !leiste)}>Notizen</button>
 			{#if pfad}
 				<h1 title={pfad}>{name(pfad)}</h1>
-				<span class="stand" aria-live="polite">{schmutzig ? 'Ungespeichert' : 'Gespeichert'}</span>
+				<span class="stand" aria-live="polite">{stand}</span>
 				<div class="gruppe" role="group" aria-label="Ansicht">
 					{#each Object.entries(ANSICHTEN) as [wert, label] (wert)}
 						<button class={wert} aria-pressed={ansicht === wert} onclick={() => ansichtWaehlen(wert as Ansicht)}>{label}</button>
@@ -417,20 +545,20 @@
 						<button onclick={() => praesentieren('praesentation')} title="Als Folien in einem neuen Tab zeigen">Präsentieren</button>
 						<button onclick={() => praesentieren('praesentation/druck')} title="Folien über den Browser als PDF speichern">Folien-PDF</button>
 					{/if}
-					<button onclick={() => vorlagen?.oeffnen(text)} title="Aussehen des PDFs wählen">Vorlage</button>
-					<button onclick={() => exportieren('pdf')} disabled={pdfLaeuft} title={pdf?.zustand === 'fertig' ? 'Das PDF ist aktuell' : 'PDF erzeugen und öffnen'}>
+					<button onclick={() => vorlagen?.oeffnen(text)} disabled={offline} title={offline ? NUR_ONLINE : 'Aussehen des PDFs wählen'}>Vorlage</button>
+					<button onclick={() => exportieren('pdf')} disabled={pdfLaeuft || offline} title={offline ? NUR_ONLINE : pdf?.zustand === 'fertig' ? 'Das PDF ist aktuell' : 'PDF erzeugen und öffnen'}>
 						{pdfLaeuft || pdf?.zustand === 'laeuft' ? 'PDF …' : pdf?.zustand === 'fertig' ? 'PDF ✓' : 'PDF'}
 					</button>
-					<button onclick={() => exportieren('tex')} disabled={pdfLaeuft}>TeX</button>
-					<button onclick={() => dialogOeffnen('umbenennen')}>Umbenennen</button>
-					<button onclick={() => dialogOeffnen('loeschen')}>Löschen</button>
+					<button onclick={() => exportieren('tex')} disabled={pdfLaeuft || offline} title={offline ? NUR_ONLINE : undefined}>TeX</button>
+					<button onclick={() => dialogOeffnen('umbenennen')} disabled={offline} title={offline ? NUR_ONLINE : undefined}>Umbenennen</button>
+					<button onclick={() => dialogOeffnen('loeschen')} disabled={offline} title={offline ? NUR_ONLINE : undefined}>Löschen</button>
 				</div>
 			{/if}
 		</header>
 
 		{#if fehler}
 			<div class="meldung fehler" role="alert">
-				<p>{fehler}{#if schmutzig} Dein Text ist noch nicht gespeichert, lass diesen Tab offen.{/if}</p>
+				<p>{fehler}{#if !dauerhaft && !uebertragen} Dein Text ist noch nicht gespeichert, lass diesen Tab offen.{/if}</p>
 				{#if abgemeldet}<a href="/login" target="_blank">Im neuen Tab anmelden</a>
 				{:else}<button onclick={() => (fehler = null)}>Schließen</button>{/if}
 			</div>

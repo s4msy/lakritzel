@@ -4,3 +4,8 @@ export type Ansicht = keyof typeof ANSICHTEN;
 
 /** Hier landen hochgeladene Bilder, auf der obersten Ebene des Notiz-Repos. */
 export const BILDORDNER = 'images';
+
+/** Name für den Hintergrundabgleich des Browsers */
+export const SENDEN = 'lakritzel-senden';
+/** Zwischenspeicher für Bilder aus Notizen, die auf diesem Gerät schon zu sehen waren */
+export const BILDLAGER = 'lakritzel-bilder';

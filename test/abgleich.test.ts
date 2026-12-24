@@ -1,0 +1,181 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { beforeEach, expect, test } from 'vitest';
+import { Abgleich } from '#lib/abgleich.ts';
+import { ApiFehler } from '#lib/api.ts';
+import { Fluechtig, Lager, textVon } from '#lib/lager.ts';
+import { Ablage, NichtGefunden } from '#lib/server/ablage.ts';
+
+const ZEILEN = Array.from({ length: 9 }, (_, i) => `Zeile ${i}`);
+const mit = (i: number, neu: string, z = ZEILEN) => z.with(i, neu);
+
+let ablage: Ablage;
+/** `weg`: kein Netz. `stumm`: Die Anfrage kommt an, die Antwort nicht zurück. */
+let netz: 'da' | 'weg' | 'stumm';
+let vorAntwort: (() => Promise<unknown>) | null;
+
+async function ueber<T>(was: () => Promise<T>): Promise<T> {
+	if (netz === 'weg') throw new ApiFehler(0, 'weg');
+	const r = await was().catch((e) => {
+		throw e instanceof NichtGefunden ? new ApiFehler(404, e.message) : e;
+	});
+	const f = vorAntwort;
+	vorAntwort = null;
+	await f?.();
+	if (netz === 'stumm') throw new ApiFehler(0, 'stumm');
+	return r;
+}
+
+function geraet() {
+	const lager = new Lager(new Fluechtig());
+	const abgleich = new Abgleich(lager, {
+		lesen: (p) => ueber(() => ablage.lesen(p)),
+		speichern: (p, i, b, bi) => ueber(() => ablage.speichern(p, i, b, bi)),
+		verzeichnis: () => ueber(() => ablage.verzeichnis()),
+		mehrereLesen: (p) => ueber(() => ablage.mehrereLesen(p))
+	});
+	/** Tippt wie der Editor: auf dem Stand, der gerade zu sehen ist. */
+	const tippe = async (p: string, text: string) => {
+		const e = (await lager.lesen(p))!;
+		return lager.schreiben(p, text, textVon(e), e.server);
+	};
+	const text = async (p: string) => textVon((await lager.lesen(p))!);
+	return { lager, abgleich, tippe, text };
+}
+
+const dort = async (p: string) => (await ablage.lesen(p)).inhalt;
+
+beforeEach(async () => {
+	netz = 'da';
+	vorAntwort = null;
+	ablage = new Ablage({
+		ordner: mkdtempSync(path.join(tmpdir(), 'abgleich-')), remote: '', branch: 'main',
+		benutzer: '', token: '', autorName: 't', autorEmail: 't@test'
+	});
+	await ablage.starten();
+	await ablage.speichern('n.md', ZEILEN.join('\n'), null);
+});
+
+test('Ohne Netz geschrieben, danach übertragen, auch neue Notizen', async () => {
+	const g = geraet();
+	await g.abgleich.spiegeln();
+	netz = 'weg';
+	expect(textVon(await g.abgleich.lesen('n.md'))).toBe(ZEILEN.join('\n'));
+	await g.tippe('n.md', 'neu');
+	await g.lager.anlegen('unterwegs/a.md', 'A');
+	await expect(g.abgleich.senden()).rejects.toThrow(ApiFehler);
+	expect(await g.lager.offene()).toEqual(['n.md', 'unterwegs/a.md']);
+	netz = 'da';
+	await g.abgleich.senden();
+	expect(await g.lager.offene()).toEqual([]);
+	expect([await dort('n.md'), await dort('unterwegs/a.md')]).toEqual(['neu', 'A']);
+	expect(await ablage.liste()).toHaveLength(2);
+});
+
+test('Beide Seiten geändert: Verschiedene Stellen verschmelzen, gleiche ergeben eine Kopie', async () => {
+	const [a, b] = [geraet(), geraet()];
+	await a.abgleich.spiegeln();
+	await b.abgleich.spiegeln();
+	await a.tippe('n.md', mit(0, 'a').join('\n'));
+	await b.tippe('n.md', mit(8, 'b').join('\n'));
+	await a.abgleich.senden();
+	await b.abgleich.senden();
+	const beides = mit(8, 'b', mit(0, 'a')).join('\n');
+	expect([await dort('n.md'), await b.text('n.md')]).toEqual([beides, beides]);
+
+	await a.tippe('n.md', 'ganz anders');
+	await b.tippe('n.md', 'wieder anders');
+	await b.abgleich.senden();
+	await a.abgleich.senden();
+	const kopie = (await a.lager.liste()).find((p) => p.includes('.konflikt-'))!;
+	expect([await dort('n.md'), await dort(kopie)]).toEqual(['wieder anders', 'ganz anders']);
+	expect([await a.text('n.md'), await a.text(kopie)]).toEqual(['wieder anders', 'ganz anders']);
+});
+
+test('Verlorene Antwort: Weiterschreiben ergibt keinen Konflikt mit sich selbst', async () => {
+	const g = geraet();
+	await g.abgleich.spiegeln();
+	await g.tippe('n.md', 'eins');
+	netz = 'stumm';
+	await expect(g.abgleich.senden()).rejects.toThrow();
+	expect(await dort('n.md')).toBe('eins');
+	await g.tippe('n.md', 'eins zwei');
+	netz = 'da';
+	await g.abgleich.senden();
+	expect(await dort('n.md')).toBe('eins zwei');
+	// Dasselbe, wenn die Eingabe zurückgenommen wird
+	await g.tippe('n.md', 'drei');
+	netz = 'stumm';
+	await expect(g.abgleich.senden()).rejects.toThrow();
+	await g.tippe('n.md', 'eins zwei');
+	netz = 'da';
+	await g.abgleich.senden();
+	expect(await dort('n.md')).toBe('eins zwei');
+	expect(await ablage.liste()).toEqual(['n.md']);
+});
+
+test('Neue Notiz trifft auf eine gleichnamige: Beide bleiben', async () => {
+	const g = geraet();
+	await g.lager.anlegen('n.md', 'meins');
+	await g.abgleich.senden();
+	const liste = await ablage.liste();
+	expect(liste).toHaveLength(2);
+	expect(await dort('n.md')).toBe(ZEILEN.join('\n'));
+	expect(await dort(liste.find((p) => p !== 'n.md')!)).toBe('meins');
+});
+
+test('Tippen während des Sendens geht nicht verloren, auch beim Zusammenführen', async () => {
+	const g = geraet();
+	await g.abgleich.spiegeln();
+	await ablage.speichern('n.md', mit(0, 'fremd').join('\n'), (await ablage.lesen('n.md')).hash);
+	await g.tippe('n.md', mit(8, 'e').join('\n'));
+	vorAntwort = () => g.tippe('n.md', mit(8, 'eigen').join('\n'));
+	await g.abgleich.senden();
+	const beides = mit(8, 'eigen', mit(0, 'fremd')).join('\n');
+	expect([await dort('n.md'), await g.text('n.md')]).toEqual([beides, beides]);
+
+	// Der Editor zeigt noch den alten Stand, während das Lager schon Neues vom Server hat.
+	const e = (await g.lager.lesen('n.md'))!;
+	await ablage.speichern('n.md', mit(4, 'mitte', beides.split('\n')).join('\n'), e.server!.hash);
+	await g.abgleich.spiegeln();
+	const getippt = mit(8, 'eigen!', beides.split('\n'));
+	await g.lager.schreiben('n.md', getippt.join('\n'), beides, null);
+	await g.abgleich.senden();
+	expect(await dort('n.md')).toBe(mit(4, 'mitte', getippt).join('\n'));
+	expect(await ablage.liste()).toEqual(['n.md']);
+});
+
+test('Dieselbe Notiz in zwei Tabs ohne Netz: Keiner überschreibt den anderen', async () => {
+	const g = geraet();
+	await g.abgleich.spiegeln();
+	const alt = ZEILEN.join('\n');
+	const { server } = (await g.lager.lesen('n.md'))!;
+	expect(await g.lager.schreiben('n.md', 'Tab 1', alt, server)).toBe('n.md');
+	const kopie = await g.lager.schreiben('n.md', 'Tab 2', alt, server);
+	expect(kopie).not.toBe('n.md');
+	await g.abgleich.senden();
+	expect([await dort('n.md'), await dort(kopie)]).toEqual(['Tab 1', 'Tab 2']);
+});
+
+test('Gelöschtes verschwindet auch hier, Ungesendetes überlebt', async () => {
+	const g = geraet();
+	await ablage.speichern('m.md', 'm', null);
+	await g.abgleich.spiegeln();
+	await g.tippe('m.md', 'm, geändert');
+	await ablage.loeschen('n.md');
+	await ablage.loeschen('m.md');
+	await g.abgleich.spiegeln();
+	expect(await g.lager.liste()).toEqual(['m.md']);
+	await g.abgleich.senden();
+	expect(await dort('m.md')).toBe('m, geändert');
+});
+
+test('Fällt der Speicher des Browsers aus, geht es im Arbeitsspeicher weiter', async () => {
+	const kaputt = new Proxy(new Fluechtig(), { get: () => () => Promise.reject(new Error('voll')), getPrototypeOf: () => Object.prototype });
+	const lager = new Lager(kaputt);
+	expect(await Promise.all([lager.liste(), lager.offene()])).toEqual([[], []]);
+	expect(await lager.schreiben('n.md', 'neu', 'alt', { inhalt: 'alt', hash: 'h' })).toBe('n.md');
+	expect(lager.dauerhaft).toBe(false);
+	expect(await lager.lesen('n.md')).toMatchObject({ server: { hash: 'h' }, lokal: 'neu' });
+});

@@ -37,8 +37,8 @@ Das alte Volume bleibt als Sicherung liegen, bis du es mit `docker volume rm` l�
 
 ## So arbeitet die App
 
-- **Speichern:** 1,2 Sekunden nach dem Tippen auf die Platte. Etwa 20 Sekunden später, mit Strg+S sofort, folgen Commit und Push. Andere Geräte werden alle `SYNC_MINUTES` abgeholt und beim Zurückkehren in den Tab.
-- **Konflikte:** Git führt zusammen, was zusammenpasst. Sonst bleibt die Serverfassung unter dem Namen, die eigene liegt als `Name.konflikt-DATUM.md` daneben. Überschrieben wird nichts.
+- **Speichern:** Jeder Tastendruck landet sofort auf dem Gerät, 1,2 Sekunden nach dem Tippen auch auf dem Server. Etwa 20 Sekunden später, mit Strg+S sofort, folgen Commit und Push. Andere Geräte werden alle `SYNC_MINUTES` abgeholt und beim Zurückkehren in den Tab.
+- **Konflikte:** Zusammengeführt wird, was zusammenpasst, beim Speichern wie beim Abgleich mit Git. Sonst bleibt die Serverfassung unter dem Namen, die eigene liegt als `Name.konflikt-DATUM.md` daneben. Überschrieben wird nichts.
 - **PDF und TeX:** entstehen im Hintergrund nach dem Speichern. „PDF ✓“ heißt: aktuell.
 - **Diagramme:** Mermaid kommt als Vektorgrafik ins PDF, gezeichnet mit derselben Mermaid-Version wie im Editor. Enthält ein Diagramm einen Fehler, steht sein Quelltext im PDF und eine Meldung sagt, warum. „TeX“ liefert bei Notizen mit Diagrammen ein ZIP.
 - **Satzdienst:** Pandoc, LaTeX und ein Chromium für Diagramme laufen im eigenen Container `lakritzel-satz`, ohne Netz, ohne `.env` und ohne Zugriff auf die Notizen. Er bekommt nur die Notiz und die Dateien, die sie einbindet: Bilder (PNG, JPG, PDF), `.tex`, `.sty`, `.cls`, `.bib`, `.csv`, `.lua` und Schriften, jeweils aus dem Repo.
@@ -72,6 +72,16 @@ Bilder kommen über den Bild-Knopf, per Ziehen oder mit Strg+V in die Notiz. Sie
 Titel, Autor und Datum trägst du über „Titel und Autor“ in der Werkzeugleiste ein. Sie stehen im Kopfbereich, die PDF-Vorlagen benutzen dieselben Angaben.
 
 Die Datei bleibt, wie sie ist: Nur bearbeitete Blöcke (Absatz, Liste, Tabelle) werden neu geschrieben, alles andere behält seinen Wortlaut. Was Kritzeln nicht darstellen kann, etwa LaTeX-Umgebungen, bleibt als Quelltext-Block erhalten.
+
+## Ohne Netz
+
+Nach der ersten Anmeldung liegen alle Notizen auch auf dem Gerät. Lakritzel startet dann ohne Netz, Lesen, Schreiben, Anlegen und Präsentieren funktionieren weiter. Neben dem Titel steht „Offline gesichert“. Sobald der Server wieder erreichbar ist, gehen die Änderungen von selbst hinaus. Chrome und Edge holen das auch nach, wenn Lakritzel geschlossen ist, andere Browser beim nächsten Öffnen.
+
+- **Voraussetzung:** HTTPS, sonst erlauben Browser keinen Start ohne Netz. Am Handy am besten über das Browsermenü installieren („App installieren“).
+- **Nur mit Netz:** PDF, TeX, Vorlagen, Bilder einfügen, umbenennen, löschen, abmelden.
+- **Bilder** sind ohne Netz zu sehen, wenn sie auf diesem Gerät schon einmal angezeigt wurden.
+- **Anderswo gelöscht oder umbenannt:** Hast du dieselbe Notiz unterwegs bearbeitet, taucht sie unter dem alten Namen wieder auf. So geht dein Text nicht verloren.
+- **Auf dem Gerät** liegen die Notizen unverschlüsselt im Speicher des Browsers und lassen sich ohne Netz auch ohne Anmeldung lesen. „Abmelden“ entfernt sie. Wer im Browser die Websitedaten löscht, verliert, was noch nicht übertragen war.
 
 ## Vorlagen für das PDF
 
@@ -125,7 +135,7 @@ Folien aus HedgeDoc laufen weiter:
 
 - Bilder, die nur verlinkt sind (`https://…`), kommen nicht ins PDF. Selbst ins Repo gelegte SVG- und WebP-Dateien ebenso wenig.
 - Tabellen: keine verbundenen Zellen und keine Absätze in Zellen, das kennt Markdown nicht. Ebenso fehlen Schriftart, Schriftgröße, Farbe und Unterstreichen.
-- Keine Offline-Bearbeitung, kein PMD-Export.
+- Kein PMD-Export.
 - Ein Konto.
 
 ## Entwickeln

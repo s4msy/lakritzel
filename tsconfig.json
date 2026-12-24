@@ -2,5 +2,6 @@
 	"extends": "$app/tsconfig",
 	"compilerOptions": { "strict": true, "skipLibCheck": true },
 	"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
-	"include": ["src", "test", "*"]
+	"include": ["src", "test", "*"],
+	"exclude": ["src/service-worker", "node_modules", "build"]
 }

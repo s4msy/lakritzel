@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { api } from '#lib/api.ts';
+	import { api, ohneVerbindung } from '#lib/api.ts';
 	import { aufbereiten } from '#lib/bild.ts';
 	import type { Ansicht } from '#lib/constants.ts';
 	import { adresse } from '#lib/kritzeln/ansichten.ts';
@@ -154,7 +154,7 @@
 				if (notiz !== pfad) throw new Error(`Du hast die Notiz gewechselt. Das Bild liegt unter „${bild}“, ist aber nirgends eingefügt.`);
 				seite.fuehreAus({ art: 'bild', ziel: verweisZu(notiz, bild), text: seite === kritzeln ? (lage?.bild?.text ?? '') : '' });
 			} catch (e) {
-				bildfehler = (e as Error).message;
+				bildfehler = ohneVerbindung(e) ? 'Bilder lassen sich erst wieder mit Netz einfügen.' : (e as Error).message;
 			} finally {
 				laedt--;
 			}

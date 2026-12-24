@@ -10,10 +10,18 @@ export interface SyncStatus {
 	konflikte: string[];
 }
 
+export interface Fassung {
+	inhalt: string;
+	hash: string;
+}
+
 export interface SpeicherErgebnis {
 	pfad: string;
+	/** Hash des gesendeten Textes */
 	hash: string;
 	konflikt: boolean;
+	/** Gesetzt, wenn der Server fremde Änderungen eingearbeitet hat. Das steht jetzt in der Datei. */
+	zusammengefuehrt?: Fassung;
 }
 
 export interface ExportStatus {

@@ -2,6 +2,7 @@ import katex from 'katex';
 import MarkdownItKlasse, { type MarkdownIt } from 'markdown-it';
 import fussnoten from 'markdown-it-footnote';
 import { kommentare } from './kommentare.ts';
+import { alsUrl } from './pfade.ts';
 
 export const KOPF = /^---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
 
@@ -147,8 +148,6 @@ export function relativ(pfad: string, ziel: string): string | null {
 		return null;
 	}
 }
-
-export const alsUrl = (pfad: string) => pfad.split('/').map(encodeURIComponent).join('/');
 
 md.renderer.rules.image = (tokens, i, o, env, self) => {
 	const t = tokens[i];

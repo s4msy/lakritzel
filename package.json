@@ -1,6 +1,6 @@
 {
   "name": "lakritzel",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "imports": {
@@ -15,7 +15,7 @@
     "start": "node build",
     "satz": "node satz/server.ts",
     "sync": "svelte-kit sync",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc --noEmit -p src/service-worker",
     "test": "vitest run"
   },
   "devDependencies": {

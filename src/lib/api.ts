@@ -1,5 +1,5 @@
-import { alsUrl } from './markdown.ts';
-import type { ExportStatus, SpeicherErgebnis, SyncStatus, Vorlage } from './typen.ts';
+import { alsUrl } from './pfade.ts';
+import type { ExportStatus, Fassung, SpeicherErgebnis, SyncStatus, Vorlage } from './typen.ts';
 
 export class ApiFehler extends Error {
 	constructor(
@@ -10,34 +10,59 @@ export class ApiFehler extends Error {
 	}
 }
 
-async function ruf<T>(url: string, methode = 'GET', daten?: unknown, keepalive = false): Promise<T> {
-	let r: Response;
+/** Keine Verbindung, oder nur ein Proxy antwortet, weil Lakritzel selbst nicht läuft. */
+export const ohneVerbindung = (e: unknown) => e instanceof ApiFehler && [0, 502, 503, 504].includes(e.status);
+
+interface Rufoptionen {
+	/** Soll den Aufruf zu Ende bringen, auch wenn die Seite verschwindet. */
+	keepalive?: boolean;
+	/** Am Rand des Funklochs hängt ein Aufruf sonst minutenlang. */
+	frist?: number;
+	/** Die Antwort ist eine Datei und wird nicht gebraucht. */
+	datei?: boolean;
+}
+
+/** Mehr nimmt der Browser bei keepalive nicht an. */
+const KEEPALIVE_MAX = 60_000;
+
+async function ruf<T>(url: string, methode = 'GET', daten?: unknown, o: Rufoptionen = {}): Promise<T> {
+	const formular = daten instanceof FormData;
+	const body = daten === undefined ? undefined : formular ? daten : JSON.stringify(daten);
+	const klein = typeof body === 'string' && new TextEncoder().encode(body).length < KEEPALIVE_MAX;
 	try {
-		r = await fetch(url, {
+		const r = await fetch(url, {
 			method: methode,
-			keepalive,
-			headers: daten === undefined || daten instanceof FormData ? {} : { 'Content-Type': 'application/json' },
-			body: daten === undefined ? undefined : daten instanceof FormData ? daten : JSON.stringify(daten)
+			keepalive: !!o.keepalive && klein,
+			headers: daten === undefined || formular ? {} : { 'Content-Type': 'application/json' },
+			body,
+			signal: o.frist ? AbortSignal.timeout(o.frist) : undefined
 		});
-	} catch {
+		if (r.ok) {
+			if (o.datei) return undefined as T;
+			// Anmeldeseiten in Hotels und Zügen antworten mit HTML.
+			if (!r.headers.get('Content-Type')?.includes('json')) throw new Error('Unerwartete Antwort');
+			return await r.json();
+		}
+		const d = await r.json().catch(() => null);
+		throw new ApiFehler(r.status, d?.meldung ?? d?.message ?? `Fehler ${r.status}`);
+	} catch (e) {
+		if (e instanceof ApiFehler) throw e;
 		throw new ApiFehler(0, 'Der Server ist nicht erreichbar.');
 	}
-	if (r.ok && r.headers.get('Content-Type')?.includes('json')) return r.json();
-	if (r.ok) return undefined as T;
-	const d = await r.json().catch(() => null);
-	throw new ApiFehler(r.status, d?.meldung ?? d?.message ?? `Fehler ${r.status}`);
 }
 
 const note = (pfad: string) => `/api/note/${alsUrl(pfad)}`;
 
 export const api = {
-	liste: () => ruf<string[]>('/api/notes'),
-	lesen: (pfad: string) => ruf<{ inhalt: string; hash: string }>(note(pfad)),
-	speichern: (pfad: string, inhalt: string, basis: string | null, keepalive = false) =>
-		ruf<SpeicherErgebnis>(note(pfad), 'PUT', { inhalt, basis }, keepalive),
+	verzeichnis: () => ruf<Record<string, string>>('/api/notes/hashes', 'GET', undefined, { frist: 30_000 }),
+	mehrereLesen: (pfade: string[]) =>
+		ruf<(Fassung & { pfad: string })[]>('/api/notes', 'POST', { pfade }, { frist: 60_000 }),
+	lesen: (pfad: string, frist = 20_000) => ruf<Fassung>(note(pfad), 'GET', undefined, { frist }),
+	speichern: (pfad: string, inhalt: string, basis: string | null, basisInhalt?: string, keepalive = false) =>
+		ruf<SpeicherErgebnis>(note(pfad), 'PUT', { inhalt, basis, basisInhalt }, { keepalive, frist: 30_000 }),
 	umbenennen: (pfad: string, nach: string) => ruf<{ pfad: string }>(note(pfad), 'PATCH', { nach }),
 	loeschen: (pfad: string) => ruf<object>(note(pfad), 'DELETE'),
-	status: () => ruf<SyncStatus>('/api/status'),
+	status: () => ruf<SyncStatus>('/api/status', 'GET', undefined, { frist: 8_000 }),
 	quittieren: () => ruf<SyncStatus>('/api/status', 'DELETE'),
 	abgleichen: () => ruf<SyncStatus>('/api/sync', 'POST'),
 	vorlagen: () => ruf<Vorlage[]>('/api/templates'),
@@ -55,5 +80,5 @@ export const api = {
 	},
 	exportStatus: (pfad: string) => ruf<ExportStatus>(`/api/export/${alsUrl(pfad)}`),
 	exportUrl: (pfad: string, format: 'pdf' | 'tex') => `/api/export/${alsUrl(pfad)}?format=${format}`,
-	exportBauen: (pfad: string, format: 'pdf' | 'tex') => ruf<void>(`/api/export/${alsUrl(pfad)}?format=${format}`)
+	exportBauen: (pfad: string, format: 'pdf' | 'tex') => ruf<void>(`/api/export/${alsUrl(pfad)}?format=${format}`, 'GET', undefined, { datei: true })
 };

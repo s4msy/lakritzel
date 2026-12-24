@@ -8,10 +8,11 @@ const ungueltig = () => json({ meldung: 'Ungültige Anfrage' }, { status: 400 })
 export const GET: RequestHandler = ({ params }) => antwort(() => ablage.lesen(params.path));
 
 export const PUT: RequestHandler = async ({ params, request }) => {
-	const { inhalt, basis } = await request.json().catch(() => ({}));
+	const { inhalt, basis, basisInhalt } = await request.json().catch(() => ({}));
 	if (typeof inhalt !== 'string' || !(basis === null || typeof basis === 'string')) return ungueltig();
+	if (basisInhalt !== undefined && typeof basisInhalt !== 'string') return ungueltig();
 	return antwort(async () => {
-		const ergebnis = await ablage.speichern(params.path, inhalt, basis);
+		const ergebnis = await ablage.speichern(params.path, inhalt, basis, basisInhalt);
 		ablage.spaeterAbgleichen();
 		exporter.spaeterBauen(ergebnis.pfad);
 		return ergebnis;

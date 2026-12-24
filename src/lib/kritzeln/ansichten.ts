@@ -1,7 +1,8 @@
 import type { Node } from 'prosemirror-model';
 import type { EditorView, NodeView, NodeViewConstructor } from 'prosemirror-view';
 import { zeichneDiagramme } from '#lib/diagramme.ts';
-import { alsUrl, bildbreite, formel, relativ } from '#lib/markdown.ts';
+import { bildbreite, formel, relativ } from '#lib/markdown.ts';
+import { alsUrl } from '#lib/pfade.ts';
 
 export interface Umstand {
 	pfad: () => string;

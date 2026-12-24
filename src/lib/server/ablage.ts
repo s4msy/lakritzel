@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { access, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { access, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { SpeicherErgebnis, SyncStatus } from '#lib/typen.ts';
+import type { Fassung, SpeicherErgebnis, SyncStatus } from '#lib/typen.ts';
 import { BILDORDNER } from '#lib/constants.ts';
 import { einbindungen } from './einbindungen.ts';
 import { bildname, innerhalb, pruefeNotizPfad, PfadFehler, pruefePfad } from './pfade.ts';
@@ -105,7 +106,33 @@ export class Ablage {
 			.sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
 	}
 
-	async lesen(rel: string): Promise<{ inhalt: string; hash: string }> {
+	/** Alle Notizen mit ihrem Hash. Damit holt sich ein Gerät nur, was sich geändert hat. */
+	async verzeichnis(): Promise<Record<string, string>> {
+		const alle: Record<string, string> = {};
+		for (const p of await this.liste()) {
+			const n = await this.#fallsVorhanden(p);
+			if (n) alle[p] = n.hash;
+		}
+		return alle;
+	}
+
+	async mehrereLesen(pfade: string[]): Promise<(Fassung & { pfad: string })[]> {
+		const alle = [];
+		for (const pfad of pfade) {
+			const n = await this.#fallsVorhanden(pfad);
+			if (n) alle.push({ pfad, ...n });
+		}
+		return alle;
+	}
+
+	#fallsVorhanden(rel: string): Promise<Fassung | null> {
+		return this.lesen(rel).catch((e) => {
+			if (e instanceof NichtGefunden || e instanceof PfadFehler) return null;
+			throw e;
+		});
+	}
+
+	async lesen(rel: string): Promise<Fassung> {
 		const ziel = await innerhalb(this.ordner, pruefeNotizPfad(rel));
 		try {
 			const inhalt = await readFile(ziel, 'utf8');
@@ -157,8 +184,16 @@ export class Ablage {
 		});
 	}
 
-	async #konfliktName(rel: string): Promise<string> {
+	/** Name für die Kopie. Kam dieselbe Eingabe schon einmal an, nur die Antwort nicht zurück, ist es die vorhandene. */
+	async #konfliktName(rel: string, inhalt: string | Buffer): Promise<string> {
 		const { dir, name, ext } = path.posix.parse(rel);
+		const eingabe = Buffer.from(inhalt);
+		for (const d of await readdir(path.join(this.ordner, dir)).catch(() => [])) {
+			if (!d.startsWith(`${name}.konflikt-`) || !d.endsWith(ext)) continue;
+			const p = path.posix.join(dir, d);
+			const da = await readFile(await innerhalb(this.ordner, p)).catch(() => null);
+			if (da?.equals(eingabe)) return p;
+		}
 		const zeit = new Date().toISOString().slice(0, 16).replace('T', '-').replace(':', '');
 		for (let n = 1; ; n++) {
 			const p = path.posix.join(dir, `${name}.konflikt-${zeit}${n > 1 ? `-${n}` : ''}${ext}`);
@@ -168,20 +203,25 @@ export class Ablage {
 
 	/**
 	 * Speichert eine Notiz. `basis` ist der Hash, auf dem die Bearbeitung beruht (null: neue Notiz).
-	 * Hat sich die Datei inzwischen geändert, bleibt sie stehen und die Eingabe wird als Kopie abgelegt.
+	 * Hat sich die Datei inzwischen geändert, werden beide Fassungen zusammengeführt, sofern der Text der Basis
+	 * dabei ist und sich nichts widerspricht. Sonst bleibt sie stehen und die Eingabe wird als Kopie abgelegt.
 	 */
-	speichern(rel: string, inhalt: string, basis: string | null): Promise<SpeicherErgebnis> {
+	speichern(rel: string, inhalt: string, basis: string | null, basisInhalt?: string): Promise<SpeicherErgebnis> {
 		return this.#dateien(async () => {
 			const p = pruefeNotizPfad(rel);
-			const aktuell = await this.lesen(p).catch((e) => {
-				if (e instanceof NichtGefunden) return null;
-				throw e;
-			});
+			const aktuell = await this.#fallsVorhanden(p);
 			const neu = hash(inhalt);
 			if (basis === null && aktuell) throw new Belegt('Diese Notiz gibt es schon');
 			if (aktuell?.hash === neu) return { pfad: p, hash: neu, konflikt: false };
 			if (aktuell && aktuell.hash !== basis) {
-				const kopie = await this.#konfliktName(p);
+				if (basisInhalt !== undefined && hash(basisInhalt) === basis) {
+					const beides = await this.#verschmelzen(aktuell.inhalt, basisInhalt, inhalt);
+					if (beides !== null) {
+						await this.#schreiben(p, beides);
+						return { pfad: p, hash: neu, konflikt: false, zusammengefuehrt: { inhalt: beides, hash: hash(beides) } };
+					}
+				}
+				const kopie = await this.#konfliktName(p, inhalt);
 				await this.#schreiben(kopie, inhalt);
 				this.#merkeKonflikt(kopie);
 				return { pfad: kopie, hash: neu, konflikt: true };
@@ -245,8 +285,27 @@ export class Ablage {
 		});
 	}
 
+	/** Führt zwei Fassungen zeilenweise zusammen, so wie Git es täte. `null` heißt: Sie widersprechen sich. */
+	async #verschmelzen(da: string, basis: string, neu: string): Promise<string | null> {
+		const temp = await mkdtemp(path.join(tmpdir(), 'lakritzel-'));
+		try {
+			const dateien = await Promise.all(
+				[da, basis, neu].map(async (inhalt, i) => {
+					const datei = path.join(temp, String(i));
+					await writeFile(datei, inhalt);
+					return datei;
+				})
+			);
+			return (await this.#git(['merge-file', '-p', '-q', ...dateien])).toString();
+		} catch {
+			return null;
+		} finally {
+			await rm(temp, { recursive: true, force: true });
+		}
+	}
+
 	#merkeKonflikt(p: string) {
-		this.#status = { ...this.#status, konflikte: [...this.#status.konflikte, p].slice(-20) };
+		this.#status = { ...this.#status, konflikte: [...new Set([...this.#status.konflikte, p])].slice(-20) };
 	}
 
 	#vergissKonflikt(p: string) {
@@ -308,7 +367,7 @@ export class Ablage {
 			if (haupt) await this.#schreiben(p, haupt);
 			else await rm(path.join(this.ordner, p), { force: true });
 			if (eigene && fremde && !eigene.equals(fremde)) {
-				const kopie = await this.#konfliktName(p);
+				const kopie = await this.#konfliktName(p, eigene);
 				await this.#schreiben(kopie, eigene);
 				kopien.push(kopie);
 			}
