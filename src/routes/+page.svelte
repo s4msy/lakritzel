@@ -6,6 +6,7 @@
 	import { api, ApiFehler, ohneVerbindung } from '#lib/api.ts';
 	import { baum, type Ordner, ordnerVon } from '#lib/baum.ts';
 	import Farbschalter from '#lib/components/Farbschalter.svelte';
+	import Laufname from '#lib/components/Laufname.svelte';
 	import Schreibflaeche from '#lib/components/Schreibflaeche.svelte';
 	import Symbol, { type Symbolname } from '#lib/components/Symbol.svelte';
 	import Teilen from '#lib/components/Teilen.svelte';
@@ -597,7 +598,7 @@
 		<ul>
 			{#each o.notizen as p (p)}
 				<li>
-					<a href={adresse(p)} aria-current={p === pfad ? 'page' : undefined} onclick={() => (leiste = false)}>{name(p)}</a>
+					<a href={adresse(p)} aria-current={p === pfad ? 'page' : undefined} onclick={() => (leiste = false)}><Laufname text={name(p)} /></a>
 					{const geteilt = $derived(sync?.geteilt[p])}
 					<button class={['teilen', { geteilt: geteilt !== undefined }]} onclick={() => teilenOeffnen(p)} disabled={offline} aria-label="„{name(p)}“ teilen{geteilt ? `, ${geteilt} offen` : geteilt === 0 ? ', ist geteilt' : ''}" title={offline ? NUR_ONLINE : geteilt === undefined ? 'Teilen' : 'Geteilt'}><Symbol name="teilen" />{#if geteilt}<span class="zahl">{geteilt}</span>{/if}</button>
 					<button onclick={() => dialogOeffnen('umbenennen', p)} disabled={offline} aria-label="„{name(p)}“ umbenennen" title={offline ? NUR_ONLINE : 'Umbenennen'}><Symbol name="stift" /></button>
@@ -610,7 +611,7 @@
 		<!-- Beim Suchen sind alle Treffer zu sehen, egal was zugeklappt ist. -->
 		{const offen = $derived(!!suche || !zugeklappt.includes(u.pfad))}
 		<h2 class={{ aktiv: !offen && pfad?.startsWith(`${u.pfad}/`) }}>
-			<button aria-expanded={offen} disabled={!!suche} title={u.pfad} onclick={() => klappen(u.pfad)}><Symbol name="klappen" />{u.name}</button>
+			<button aria-expanded={offen} disabled={!!suche} onclick={() => klappen(u.pfad)}><Symbol name="klappen" /><Laufname text={u.name} /></button>
 		</h2>
 		{#if offen}<div class="unter">{@render inhalt(u)}</div>{/if}
 	{/each}
@@ -816,8 +817,6 @@
 		border-color: transparent;
 		background: none;
 		text-align: left;
-		white-space: normal;
-		overflow-wrap: anywhere;
 	}
 	.liste h2 button:hover:not(:disabled) {
 		border-color: transparent;
@@ -835,7 +834,7 @@
 	/* Der Strich führt vom Pfeil des Ordners nach unten. */
 	.unter {
 		margin-left: 0.6rem;
-		padding-left: var(--space-2);
+		padding-left: var(--space-1);
 		border-left: 1px solid var(--color-border);
 	}
 	.liste ul {
@@ -861,7 +860,6 @@
 		border-radius: var(--radius);
 		color: inherit;
 		text-decoration: none;
-		overflow-wrap: anywhere;
 	}
 	.liste a[aria-current] {
 		color: var(--color-primary);
@@ -903,9 +901,12 @@
 		font-weight: 700;
 		line-height: 1.1rem;
 	}
-	/* Mit der Maus reicht es, wenn die Knöpfe an der Zeile erscheinen, um die es geht. */
+	/* Mit der Maus reicht es, wenn die Knöpfe an der Zeile erscheinen, um die es geht. Sonst gehört ihr Platz dem Namen. */
 	@media (hover: hover) and (min-width: 801px) {
-		.liste li:not(:hover, :focus-within, :has([aria-current])) button:not(.geteilt) {
+		.liste li:not(:hover, :has(:focus-visible)) button:not(.geteilt) {
+			width: 0;
+			border-width: 0;
+			overflow: hidden;
 			opacity: 0;
 		}
 	}

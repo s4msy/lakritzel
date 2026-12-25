@@ -65,7 +65,7 @@ fontsize: 12pt
 | Beides | Markdown links, Kritzeln rechts. Beide Seiten sind bearbeitbar und folgen einander. |
 | Markdown | Nur der Quelltext |
 
-Teilen, Umbenennen (Stift) und Löschen (Mülleimer) stehen in der Notizliste neben jeder Notiz, mit der Maus erscheinen sie beim Überfahren. Ordner lassen sich dort mit einem Klick auf ihren Namen auf- und zuklappen, das merkt sich jedes Gerät für sich. Beim Öffnen einer Notiz klappt ihr Ordner auf, beim Suchen erscheinen alle Treffer. Am Handy stecken Präsentieren, Vorlage, PDF und TeX im Menü ⋮ oben rechts.
+Teilen, Umbenennen (Stift) und Löschen (Mülleimer) stehen in der Notizliste neben jeder Notiz, mit der Maus erscheinen sie beim Überfahren. Zu lange Namen laufen dabei durch, am Handy schiebst du sie mit dem Finger zur Seite. Ordner lassen sich dort mit einem Klick auf ihren Namen auf- und zuklappen, das merkt sich jedes Gerät für sich. Beim Öffnen einer Notiz klappt ihr Ordner auf, beim Suchen erscheinen alle Treffer. Am Handy stecken Präsentieren, Vorlage, PDF und TeX im Menü ⋮ oben rechts.
 
 In „Beides“ rollen beide Seiten gemeinsam, egal auf welcher du scrollst. Die Werkzeugleiste wirkt dort, wo zuletzt geschrieben wurde. In Tabellen, Links, Formeln und Codeblöcken erscheinen unten passende Werkzeuge. Links öffnen sich mit Strg+Klick. Wer Markdown kennt, tippt es im Kritzeln einfach: `# `, `- `, `[ ] `, `**fett**` und `$x^2$` werden sofort umgesetzt.
 
