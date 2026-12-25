@@ -69,6 +69,16 @@ Teilen, Umbenennen (Stift) und Löschen (Mülleimer) stehen in der Notizliste ne
 
 In „Beides“ rollen beide Seiten gemeinsam, egal auf welcher du scrollst. Die Werkzeugleiste wirkt dort, wo zuletzt geschrieben wurde. In Tabellen, Links, Formeln und Codeblöcken erscheinen unten passende Werkzeuge. Links öffnen sich mit Strg+Klick. Wer Markdown kennt, tippt es im Kritzeln einfach: `# `, `- `, `[ ] `, `**fett**` und `$x^2$` werden sofort umgesetzt.
 
+Absätze und Überschriften lassen sich linksbündig, zentriert oder rechtsbündig setzen, auch in Folien und PDF. In Tabellen gelten die drei Knöpfe für die ganze Spalte. Markdown selbst kennt keine Ausrichtung, deshalb steht in der Datei die Schreibweise von Pandoc, mit Leerzeile davor:
+
+```
+::: center
+Dein Text
+:::
+```
+
+`right` setzt rechts, links ist der Normalfall und braucht nichts. Andere Programme zeigen die `:::`-Zeilen meist als Text. Listen bleiben links, und wo der Dokumenttitel steht, bestimmt die PDF-Vorlage.
+
 Bilder kommen über den Bild-Knopf, per Ziehen oder mit Strg+V in die Notiz. Sie landen im Ordner `images` des Notiz-Repos, der mit dem ersten Bild entsteht. Damit sie auch ins PDF kommen, wird alles zu PNG oder JPG, animierte GIFs werden also zum Standbild. Fotos werden auf 2560 Pixel verkleinert und verlieren Aufnahmedaten wie den Standort. Ein Klick auf ein Bild zeigt unten Knöpfe für Breite, Beschreibung und Austausch. Die Breite steht als `{width=50%}` hinter dem Bild und gilt auch in Folien und PDF. Mit einer Notiz verschwinden auch ihre Bilder aus `images`, sofern keine andere Notiz sie verwendet. Löschst du nur das Bild aus dem Text, bleibt die Datei im Repo liegen.
 
 Kritzeln zeigt die Notiz auf einem A4-Blatt. Rechts in der Werkzeugleiste stellst du die Größe ein: Seitenansicht (ganze Seite), Volle Breite, 50 bis 200 % oder „Ohne Blatt“ für fließenden Text. 100 % entspricht der gedruckten Größe. Am Handy beginnt es ohne Blatt, weil die Schrift sonst zu klein wäre. Jedes Gerät merkt sich seine Wahl, für „Kritzeln“ und „Beides“ getrennt. Beim DIN-Brief stehen Absender, Anschrift, Datum, Anrede und Gruß an ihrem Platz auf dem Blatt, ein Klick darauf öffnet das Formular.

@@ -159,6 +159,7 @@ export async function setzen(a: Auftrag): Promise<Satz> {
 		const pandoc = await starte(
 			'pandoc',
 			[
+				`--lua-filter=${path.join(import.meta.dirname, 'ausrichtung.lua')}`,
 				...(liste ? [`--lua-filter=${path.join(import.meta.dirname, 'diagramme.lua')}`] : []),
 				md, '-f', a.format, '-t', 'latex', '-s', '-o', `${NAME}.tex`,
 				'--pdf-engine=lualatex', `--metadata-file=${vorgaben}`,

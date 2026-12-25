@@ -10,6 +10,7 @@
 	import { onMount } from 'svelte';
 	import { bilderAus } from '#lib/bild.ts';
 	import type { Auftrag } from '#lib/kritzeln/befehle.ts';
+	import { textAusrichten } from '#lib/kritzeln/textausrichtung.ts';
 	import { textfunde, type Vergleich } from '#lib/vergleich.ts';
 
 	let {
@@ -243,6 +244,12 @@
 				else zeilenanfang(v, /^(?:#{1,6} )?/, () => (a.wert === 'text' ? '' : `${'#'.repeat(Number(a.wert[1]))} `));
 				break;
 			case 'liste': zeilenanfang(v, LISTE, (n) => ({ punkte: '- ', zahlen: `${n + 1}. `, aufgaben: '- [ ] ' })[a.wert]); break;
+			case 'ausrichtung': {
+				const { from, to } = v.state.selection.main;
+				const { changes, marke } = textAusrichten(v.state.doc.toString(), from, to, a.wert);
+				v.dispatch({ changes, selection: marke === undefined ? undefined : { anchor: marke }, userEvent: 'input' });
+				break;
+			}
 			case 'zitat': zeilenanfang(v, /^(?:> )?/, () => '> '); break;
 			case 'linie': einfuegen(v, '---', true); break;
 			case 'verweis': einfuegen(v, `[${a.text || a.ziel}](${/[\s()]/.test(a.ziel) ? `<${a.ziel}>` : a.ziel})`); break;

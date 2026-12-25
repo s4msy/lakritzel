@@ -1,5 +1,6 @@
 import MarkdownItKlasse, { type MarkdownIt } from 'markdown-it';
 import { Mark, type Attrs, type Node } from 'prosemirror-model';
+import { ausrichtungen } from '#lib/ausrichtung.ts';
 import { kommentare } from '#lib/kommentare.ts';
 import { aufgaben, bildzusatz, KOPF, mathe } from '#lib/markdown.ts';
 import { schema } from './schema.ts';
@@ -112,6 +113,7 @@ export const md = new MarkdownItKlasse({ html: false, linkify: true })
 	.use(aufgaben)
 	.use(bildzusatz)
 	.use(kommentare)
+	.use(ausrichtungen)
 	.use(fussnotentexte)
 	.use(texbloecke)
 	.use(kleinteile);
@@ -198,6 +200,7 @@ export function bloecke(tokens: Token[]): Node[] {
 			case 'heading_open': return auf('ueberschrift', { stufe: Number(t.tag[1]) });
 			case 'fussnotentext_open': return auf('fussnotentext', t.meta as Attrs);
 			case 'blockquote_open': return auf('zitat');
+			case 'ausrichtung_open': return auf('ausrichtung', t.meta as Attrs);
 			case 'bullet_list_open': return auf('punktliste', { marke: t.markup });
 			case 'ordered_list_open': return auf('zahlenliste', { marke: t.markup, start: Number(t.attrGet('start') ?? 1) });
 			case 'list_item_open': {
@@ -267,6 +270,8 @@ export function lesen(text: string): { doc: Node; herkunft: Herkunft } {
 		rest(ende, von);
 		let node: Node;
 		try {
+			// Linkziele darin gelten für die ganze Notiz und gingen beim Umschreiben verloren.
+			if (tokens[i].type === 'ausrichtung_open' && /^ {0,3}\[[^\]^][^\]]*\]:/m.test(quelle(von, bis))) throw new Unbekannt('reference');
 			[node] = bloecke(tokens.slice(i, j));
 		} catch {
 			node = roh(quelle(von, bis));

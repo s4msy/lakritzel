@@ -77,6 +77,27 @@ test('Mitgelieferte Vorlagen setzen eine Notiz ohne LaTeX-Fehler', async () => {
 	expect((await exporter.status('fehlt.md')).zustand).toBe('fehler');
 }, 120_000);
 
+test('Ausgerichtete Blöcke stehen im PDF mittig oder rechts, auch Überschriften', async () => {
+	const inhalt = 'Anfang\n\n::: center\nMittig\n:::\n\n::: right\n## Kapitel\n\nRechts\n\n![Logo](logo.png)\n:::\n\nEnde\n';
+	copyFileSync('static/icon-192.png', path.join(ablage.ordner, 'logo.png'));
+	for (const v of ['standard', 'bericht', 'din-brief']) {
+		const kopf = `---\nvorlage: ${v}\ntitlepage: false\n---\n`;
+		await ablage.speichern(`a-${v}.md`, kopf + inhalt, null);
+		const pdf = await exporter.holen(`a-${v}.md`, 'pdf');
+		expect(await exporter.status(`a-${v}.md`)).toEqual({ zustand: 'fertig', meldung: null });
+		const orte = new Map(
+			[...execFileSync('pdftotext', ['-bbox', pdf, '-']).toString().matchAll(/xMin="([\d.]+)" yMin="[\d.]+" xMax="([\d.]+)".*?>(\S+)<\/word>/g)]
+				.map((t) => [t[3], { links: +t[1], rechts: +t[2] }])
+		);
+		const { links } = orte.get('Anfang')!;
+		const rand = v === 'din-brief' ? 595.28 - 56.7 : 595.28 - links;
+		expect(orte.get('Ende')!.links).toBeCloseTo(links, 0);
+		const mitte = orte.get('Mittig')!;
+		expect(Math.abs((mitte.links + mitte.rechts) / 2 - (links + rand) / 2)).toBeLessThan(1.5);
+		for (const wort of ['Rechts', 'Kapitel']) expect(Math.abs(orte.get(wort)!.rechts - rand), `${v} ${wort}`).toBeLessThan(1.5);
+	}
+}, 120_000);
+
 test('Mermaid-Diagramme kommen in jeder Vorlage als Grafik ins PDF', async () => {
 	const inhalt = '# Titel\n\n```mermaid\nflowchart LR\n  A[Müßiggang] --> B[Größe]\n```\n\n- Liste\n\n  ```mermaid\n  pie title Äpfel\n    "x" : 1\n  ```\n';
 	for (const v of ['standard', 'bericht', 'din-brief']) {

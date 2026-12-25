@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Ausrichtung } from '#lib/ausrichtung.ts';
 	import type { Auftrag, Lage, Stil } from '#lib/kritzeln/befehle.ts';
 	import type { Dialogart } from '#lib/kritzeln/dialog.ts';
 	import { ZOOMWAHL, type Zoom, type Zoomwahl } from '#lib/zoom.svelte.ts';
@@ -29,6 +30,7 @@
 	interface Knopf {
 		name: string;
 		tasten?: string;
+		hinweis?: string;
 		symbol: string;
 		an?: boolean;
 		aus?: boolean;
@@ -39,6 +41,12 @@
 	const strg = (t: string) => (mac ? `⌘${t}` : `Strg+${t}`);
 	const auftrag = (a: Auftrag) => () => beiAuftrag(a);
 
+	const AUSRICHTUNGEN: [Ausrichtung, string, string][] = [
+		['left', 'Linksbündig', 'M3 5h18M3 10h11M3 15h18M3 20h11'],
+		['center', 'Zentriert', 'M3 5h18M6.5 10h11M3 15h18M6.5 20h11'],
+		['right', 'Rechtsbündig', 'M3 5h18M10 10h11M3 15h18M10 20h11']
+	];
+
 	const gruppen = $derived<{ name: string; knoepfe: Knopf[] }[]>([
 		{
 			name: 'Zeichen',
@@ -48,6 +56,17 @@
 				{ name: 'Durchgestrichen', symbol: 'M4 12h16M16.5 7.5C16 5.8 14.3 5 12 5 9.5 5 7.5 6 7.5 8.300c0 1 .4 1.7 1 2.200M7 16c.5 2 2.3 3 5 3 2.8 0 4.8-1.2 4.8-3.5 0-.6-.1-1-.4-1.5', an: lage?.zeichen.durchgestrichen, tu: auftrag({ art: 'zeichen', wert: 'durchgestrichen' }) },
 				{ name: 'Code im Text', tasten: strg('E'), symbol: 'm8 7-5 5 5 5M16 7l5 5-5 5', an: lage?.zeichen.codestueck, tu: auftrag({ art: 'zeichen', wert: 'codestueck' }) }
 			]
+		},
+		{
+			name: 'Ausrichtung',
+			knoepfe: AUSRICHTUNGEN.map(([wert, name, symbol]) => ({
+				name,
+				hinweis: lage && !lage.ausrichtung ? `${name}: gilt für Absätze, Überschriften und Tabellenspalten, nicht für Titel und Listen` : undefined,
+				symbol,
+				an: lage?.ausrichtung === wert,
+				aus: !!lage && !lage.ausrichtung,
+				tu: auftrag({ art: 'ausrichtung', wert })
+			}))
 		},
 		{
 			name: 'Listen',
@@ -92,7 +111,7 @@
 	<button
 		type="button"
 		aria-label={k.name}
-		title={k.tasten ? `${k.name} (${k.tasten})` : k.name}
+		title={k.hinweis ?? (k.tasten ? `${k.name} (${k.tasten})` : k.name)}
 		aria-pressed={k.an}
 		disabled={k.aus}
 		onmousedown={(e) => e.preventDefault()}
@@ -104,50 +123,57 @@
 	</button>
 {/snippet}
 
-<div class="leiste" role="toolbar" aria-label="Formatierung">
-	<div class="gruppe">{#each verlauf as k (k.name)}{@render knopf(k)}{/each}</div>
-	<select
-		aria-label="Absatzformat"
-		value={lage?.stil ?? ''}
-		disabled={lage?.tabelle}
-		onchange={(e) => {
-			const wert = e.currentTarget.value as Stil;
-			// Ohne bekannte Lage bleibt die Auswahl leer, damit jede Wahl wieder zählt.
-			e.currentTarget.value = lage?.stil ?? '';
-			beiAuftrag({ art: 'stil', wert });
-		}}
-	>
-		<option value="" disabled hidden>Format</option>
-		{#each STILE as [wert, name] (wert)}<option value={wert}>{name}</option>{/each}
-		{#if lage?.stil === 'h5' || lage?.stil === 'h6'}<option value={lage.stil}>Überschrift {lage.stil[1]}</option>{/if}
-	</select>
-	{#each gruppen as g (g.name)}
-		<div class="gruppe" role="group" aria-label={g.name}>{#each g.knoepfe as k (k.name)}{@render knopf(k)}{/each}</div>
-	{/each}
-	<div class="gruppe" role="group" aria-label="Notiz">
-		{@render knopf({ name: 'Titel und Autor', symbol: 'M4 4h16v16H4zM8 9h8M8 13h5M8 16h3', tu: beiAngaben })}
-		<button
-			type="button"
-			class="breit"
-			aria-pressed={praesentation}
-			title={praesentation ? 'Wieder zur gewöhnlichen Notiz machen' : 'Diese Notiz als Präsentation verwenden'}
-			onmousedown={(e) => e.preventDefault()}
-			onclick={beiPraesentation}
+<div class="huelle">
+	<div class="leiste" role="toolbar" aria-label="Formatierung">
+		<div class="gruppe">{#each verlauf as k (k.name)}{@render knopf(k)}{/each}</div>
+		<select
+			aria-label="Absatzformat"
+			value={lage?.stil ?? ''}
+			disabled={lage?.tabelle}
+			onchange={(e) => {
+				const wert = e.currentTarget.value as Stil;
+				// Ohne bekannte Lage bleibt die Auswahl leer, damit jede Wahl wieder zählt.
+				e.currentTarget.value = lage?.stil ?? '';
+				beiAuftrag({ art: 'stil', wert });
+			}}
 		>
-			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-				<path d="M3 4h18M4 4v11h16V4M12 15v3M8 21l4-3 4 3" />
-			</svg>
-			Präsentation
-		</button>
-	</div>
-	{#if zoom}
-		<select class="zoom" aria-label="Zoom" title="Größe des Blatts, gerade {Math.round(zoom.faktor * 100)} %" value={zoom.wahl} onchange={(e) => zoom.waehle(e.currentTarget.value as Zoomwahl)}>
-			{#each ZOOMWAHL as [wert, name] (wert)}<option value={wert}>{name}</option>{/each}
+			<option value="" disabled hidden>Format</option>
+			{#each STILE as [wert, name] (wert)}<option value={wert}>{name}</option>{/each}
+			{#if lage?.stil === 'h5' || lage?.stil === 'h6'}<option value={lage.stil}>Überschrift {lage.stil[1]}</option>{/if}
 		</select>
-	{/if}
+		{#each gruppen as g (g.name)}
+			<div class="gruppe" role="group" aria-label={g.name}>{#each g.knoepfe as k (k.name)}{@render knopf(k)}{/each}</div>
+		{/each}
+		<div class="gruppe" role="group" aria-label="Notiz">
+			{@render knopf({ name: 'Titel und Autor', symbol: 'M4 4h16v16H4zM8 9h8M8 13h5M8 16h3', tu: beiAngaben })}
+			<button
+				type="button"
+				class="breit"
+				aria-label="Präsentation"
+				aria-pressed={praesentation}
+				title={praesentation ? 'Wieder zur gewöhnlichen Notiz machen' : 'Diese Notiz als Präsentation verwenden'}
+				onmousedown={(e) => e.preventDefault()}
+				onclick={beiPraesentation}
+			>
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M3 4h18M4 4v11h16V4M12 15v3M8 21l4-3 4 3" />
+				</svg>
+				<span>Präsentation</span>
+			</button>
+		</div>
+		{#if zoom}
+			<select class="zoom" aria-label="Zoom" title="Größe des Blatts, gerade {Math.round(zoom.faktor * 100)} %" value={zoom.wahl} onchange={(e) => zoom.waehle(e.currentTarget.value as Zoomwahl)}>
+				{#each ZOOMWAHL as [wert, name] (wert)}<option value={wert}>{name}</option>{/each}
+			</select>
+		{/if}
+	</div>
 </div>
 
 <style>
+	.huelle {
+		flex: none;
+		container: leiste / inline-size;
+	}
 	.leiste {
 		display: flex;
 		flex-wrap: wrap;
@@ -207,6 +233,15 @@
 	}
 	:is(button, select):focus-visible {
 		outline-offset: -1px;
+	}
+	/* Damit alles in eine Zeile passt */
+	@container leiste (max-width: 1290px) {
+		button {
+			width: 2.1rem;
+		}
+		.breit span {
+			display: none;
+		}
 	}
 	@media (max-width: 800px), (max-width: 960px) and (max-height: 500px) and (pointer: coarse) {
 		.leiste {

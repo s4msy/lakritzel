@@ -44,19 +44,59 @@ function hintergrund(angaben: string, pfad: string, dateien: string): Pick<Folie
 	};
 }
 
+type Token = ReturnType<typeof md.parse>[number];
+const istHuelle = (t: Token) => t.type.startsWith('ausrichtung_');
+
+/** Blöcke der obersten Ebene, auch die in ausgerichteten Abschnitten. */
+function obere(tokens: Token[]): Token[] {
+	let tiefe = 0;
+	return tokens.filter((t) => {
+		if (!istHuelle(t)) return t.level === tiefe;
+		if (t.nesting > 0 && t.level === tiefe) tiefe++;
+		else if (t.nesting < 0 && t.level === tiefe - 1) tiefe--;
+		return false;
+	});
+}
+
+/** Trennt ausgerichtete Abschnitte dort, wo eine Folie oder die Sprechernotizen beginnen. */
+function huellenTeilen(zeilen: string[]): string[] {
+	const aus: string[] = [];
+	let ab = 0;
+	let auf: number | null = null;
+	const bis = (z: number) => {
+		aus.push(...zeilen.slice(ab, z));
+		ab = z;
+	};
+	for (const t of md.parse(zeilen.join('\n'), {})) {
+		if (t.level === 0 && istHuelle(t)) auf = t.nesting > 0 ? t.map![0] : null;
+		if (auf === null || t.level !== 1 || !t.map || t.nesting < 0) continue;
+		const allein = t.type === 'hr' || (t.type === 'paragraph_open' && NOTIZ.test(zeilen[t.map[0]]));
+		if (!allein && !(t.type === 'heading_open' && /^h[12]$/.test(t.tag) && zeilen.slice(auf + 1, t.map[0]).some((z) => z.trim()))) continue;
+		bis(t.map[0]);
+		aus.push(':::', '');
+		if (allein) bis(t.map[1]);
+		aus.push('', zeilen[auf]);
+	}
+	if (!ab) return zeilen;
+	bis(zeilen.length);
+	// Beim Trennen können leere Abschnitte übrig bleiben.
+	return aus.join('\n').replace(/^:{3,}[ \t]*\S+[^\n]*\n\s*^:{3,}[ \t]*$/gm, '').split('\n');
+}
+
 /**
  * Teilt eine Notiz in Folien. `---` beginnt eine neue Folie, `----` ebenso (in HedgeDoc die Folie darunter).
  * Notizen ohne Trennlinien werden an den Überschriften der ersten beiden Ebenen geteilt.
  */
 export function folien(text: string, pfad: string, dateien = '/files/'): Folie[] {
 	const kopf = KOPF.exec(text);
-	const zeilen = text.slice(kopf?.[0].length ?? 0).replace(/\r\n?/g, '\n').split('\n');
+	const zeilen = huellenTeilen(text.slice(kopf?.[0].length ?? 0).replace(/\r\n?/g, '\n').split('\n'));
 	const kopftext = kopf?.[1] ?? '';
 	const alleSchritte = kopfwert(kopftext, 'schrittweise') === 'true';
 
 	// Linkziele gelten für die ganze Notiz, deshalb sammelt sie der erste Durchlauf.
 	const verweise = {};
-	const oben = md.parse(zeilen.join('\n'), { pfad, references: verweise }).filter((t) => t.level === 0 && t.map);
+	const alle = md.parse(zeilen.join('\n'), { pfad, references: verweise });
+	const oben = alle.filter((t) => t.level === 0 && t.map);
 	const linien = oben.filter((t) => t.type === 'hr' && /^-{3,4}$/.test(t.markup));
 
 	const stuecke: string[][] = [];
@@ -68,7 +108,9 @@ export function folien(text: string, pfad: string, dateien = '/files/'): Folie[]
 		}
 	} else {
 		for (const t of oben) {
-			if (t.type !== 'heading_open' || !/^h[12]$/.test(t.tag)) continue;
+			// Ein ausgerichteter Abschnitt zählt wie sein erster Block.
+			const erster = istHuelle(t) ? alle[alle.indexOf(t) + 1] : t;
+			if (erster.type !== 'heading_open' || !/^h[12]$/.test(erster.tag)) continue;
 			// Kommentare vor der Überschrift, etwa für den Hintergrund, gehören schon zu ihrer Folie.
 			const davor = oben.some((v) => v.type !== 'kommentar' && v.map![0] >= ab && v.map![0] < t.map![0]);
 			if (!davor) continue;
@@ -127,7 +169,7 @@ export function folien(text: string, pfad: string, dateien = '/files/'): Folie[]
 		const grund = hintergrund(angaben, pfad, dateien);
 		if (!html && !notizen && !grund.farbe && !grund.bild) continue;
 
-		const bloecke = tokens.filter((t) => t.level === 0 && t.nesting >= 0 && t.type !== 'kommentar');
+		const bloecke = obere(tokens).filter((t) => t.nesting >= 0 && t.type !== 'kommentar');
 		ergebnis.push({
 			html,
 			notizen,

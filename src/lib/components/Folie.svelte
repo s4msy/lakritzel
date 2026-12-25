@@ -67,7 +67,7 @@
 
 <div class="rahmen" bind:clientWidth={breite} bind:clientHeight={hoehe}>
 	<div class="folie" lang="de" style:transform="translate({(breite - 1280 * masstab) / 2}px, {(hoehe - 720 * masstab) / 2}px) scale({masstab})" style:background={grund} style:color-scheme={schrift}>
-		<div class={['inhalt', { titel: folie.titel, mittig: !/^<h[1-6]/.test(folie.html) }]} bind:this={inhalt} onloadcapture={einpassen}>
+		<div class={['inhalt', { titel: folie.titel, mittig: !/^(?:<div class="ausrichtung"[^>]*>\s*)?<h[1-6]/.test(folie.html) }]} bind:this={inhalt} onloadcapture={einpassen}>
 			{#key folie.html}
 				<div class="satz">
 					<!-- Sicher: markdown-it läuft mit html: false -->
@@ -129,10 +129,12 @@
 	.satz :global(.verdeckt) {
 		visibility: hidden;
 	}
-	.satz :global(> :first-child) {
+	.satz :global(> :first-child),
+	.satz :global(> .ausrichtung:first-child > :first-child) {
 		margin-top: 0;
 	}
-	.satz :global(> :last-child) {
+	.satz :global(> :last-child),
+	.satz :global(> .ausrichtung:last-child > :last-child) {
 		margin-bottom: 0;
 	}
 	.satz :global(:is(h1, h2, h3, h4)) {
@@ -182,6 +184,15 @@
 		max-height: 13.5em;
 		object-fit: contain;
 		margin: 0 auto;
+	}
+	.satz :global(.ausrichtung[style*='left'] img) {
+		margin-left: 0;
+	}
+	.satz :global(.ausrichtung[style*='right'] img) {
+		margin-right: 0;
+	}
+	.satz :global(.ausrichtung :is(pre, table, ul, ol)) {
+		text-align: left;
 	}
 	.satz :global(.gezeichnet svg) {
 		width: auto;

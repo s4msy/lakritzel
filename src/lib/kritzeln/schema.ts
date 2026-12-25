@@ -26,6 +26,14 @@ const nodes: Record<string, NodeSpec> = {
 		toDOM: (n) => [`h${n.attrs.stufe}`, 0]
 	},
 	zitat: { content: 'block+', group: 'block', defining: true, parseDOM: [{ tag: 'blockquote' }], toDOM: () => ['blockquote', 0] },
+	// Mittig oder rechts, in der Datei `::: center` bis `:::`. Links ist der Normalfall und braucht keine Hülle.
+	ausrichtung: {
+		attrs: { wert: {} },
+		content: 'block+',
+		group: 'block',
+		parseDOM: [{ tag: 'div.ausrichtung', getAttrs: (el) => ({ wert: ['left', 'right'].includes(el.style.textAlign) ? el.style.textAlign : 'center' }) }],
+		toDOM: (n) => ['div', { class: 'ausrichtung', style: `text-align: ${n.attrs.wert}` }, 0]
+	},
 	punktliste: {
 		attrs: { marke: { default: '-' }, locker: { default: false } },
 		content: 'listenpunkt+',

@@ -1,4 +1,4 @@
-import { setBlockType, toggleMark, wrapIn } from 'prosemirror-commands';
+import { setBlockType, splitBlock, toggleMark, wrapIn } from 'prosemirror-commands';
 import { redo, redoDepth, undo, undoDepth } from 'prosemirror-history';
 import type { Mark, Node, NodeType, ResolvedPos } from 'prosemirror-model';
 import { liftListItem, sinkListItem, wrapInList } from 'prosemirror-schema-list';
@@ -7,6 +7,7 @@ import {
 	addColumnAfter, addColumnBefore, addRowAfter, addRowBefore, deleteColumn, deleteRow, deleteTable, isInTable, selectedRect, setCellAttr
 } from 'prosemirror-tables';
 import { liftTarget } from 'prosemirror-transform';
+import type { Ausrichtung } from '#lib/ausrichtung.ts';
 import { bildbreite } from '#lib/markdown.ts';
 import { schema } from './schema.ts';
 
@@ -23,6 +24,7 @@ export type Auftrag =
 	| { art: 'zeichen'; wert: Zeichenart }
 	| { art: 'stil'; wert: Stil }
 	| { art: 'liste'; wert: Listenart }
+	| { art: 'ausrichtung'; wert: Ausrichtung }
 	| { art: 'tabellenbefehl'; wert: Tabellenbefehl }
 	| { art: 'sprache'; wert: string }
 	| { art: 'verweis'; ziel: string; text: string }
@@ -37,6 +39,8 @@ export interface Lage {
 	stil: Stil | '';
 	liste: Listenart | null;
 	zitat: boolean;
+	/** Null: Hier lässt sich nichts ausrichten. */
+	ausrichtung: Ausrichtung | null;
 	tabelle: boolean;
 	sprache: string | null;
 	verweis: { ziel: string; text: string } | null;
@@ -74,7 +78,8 @@ function linkbereich(state: EditorState): { von: number; bis: number; marke: Mar
 	return { von, bis, marke };
 }
 
-export function lage(state: EditorState): Lage {
+/** `titelfest`: Die erste Überschrift ist der Dokumenttitel, ihren Platz bestimmt die Vorlage. */
+export function lage(state: EditorState, titelfest = false): Lage {
 	const { selection: s, doc } = state;
 	const { $from, from, to, empty } = s;
 	const an = (name: Zeichenart) => {
@@ -92,6 +97,7 @@ export function lage(state: EditorState): Lage {
 		stil: block.type === nodes.ueberschrift ? (`h${block.attrs.stufe}` as Stil) : block.type === nodes.code ? 'code' : block.type === nodes.absatz ? 'text' : '',
 		liste: !liste ? null : punkt && punkt.attrs.erledigt !== null ? 'aufgaben' : liste.type === nodes.zahlenliste ? 'zahlen' : 'punkte',
 		zitat: !!ahn($from, (n) => n.type === nodes.zitat),
+		ausrichtung: ausrichtungHier(state, titelfest),
 		tabelle: isInTable(state),
 		sprache: block.type === nodes.code ? block.attrs.sprache : null,
 		verweis: link && { ziel: link.marke.attrs.ziel, text: doc.textBetween(link.von, link.bis) },
@@ -162,12 +168,95 @@ const zitat: Command = (state, dispatch, view) => {
 	return true;
 };
 
+/* ---------- Ausrichtung ---------- */
+
+const istHuelle = (n: Node) => n.type === nodes.ausrichtung;
+
+/** Anfang aller gewählten Blöcke, die sich ausrichten lassen. Listen bleiben links, wie im PDF. */
+function ausrichtbare(state: EditorState, titelfest: boolean): number[] {
+	const { from, to } = state.selection;
+	const aus: number[] = [];
+	state.doc.nodesBetween(from, to, (n, pos, eltern) => {
+		if (istHuelle(n)) return true;
+		const frei = eltern!.type === nodes.doc || eltern!.type === nodes.zitat;
+		const text = n.type === nodes.absatz || n.type === nodes.ueberschrift;
+		if (istHuelle(eltern!) || (frei && text && !(titelfest && pos === 0))) {
+			aus.push(pos);
+			return false;
+		}
+		return !n.isTextblock;
+	});
+	return aus;
+}
+
+function ausrichtungHier(state: EditorState, titelfest: boolean): Ausrichtung | null {
+	if (isInTable(state)) {
+		const { map, table, left, top } = selectedRect(state);
+		return table.nodeAt(map.map[top * map.width + left])!.attrs.ausrichtung ?? 'left';
+	}
+	const erster = ausrichtbare(state, titelfest)[0];
+	if (erster === undefined) return null;
+	const { parent } = state.doc.resolve(erster);
+	return istHuelle(parent) ? parent.attrs.wert : 'left';
+}
+
+const umfang = (doc: Node, pos: number) => doc.resolve(pos).blockRange(doc.resolve(pos + doc.nodeAt(pos)!.nodeSize))!;
+
+/** Holt einen Block aus seiner Hülle und nennt seine neue Stelle. Was davor und dahinter steht, bleibt ausgerichtet. */
+function herausholen(tr: Transaction, pos: number): number {
+	const $pos = tr.doc.resolve(pos);
+	tr.lift(umfang(tr.doc, pos), $pos.depth - 1);
+	return $pos.index() ? pos + 1 : pos - 1;
+}
+
+const ausrichtung = (wert: Ausrichtung, titelfest: boolean): Command => (state, dispatch) => {
+	if (isInTable(state)) return ausrichten(wert)(state, dispatch);
+	const stellen = ausrichtbare(state, titelfest);
+	if (!stellen.length) return false;
+	const schluss = stellen.at(-1)! + state.doc.nodeAt(stellen.at(-1)!)!.nodeSize;
+	const tr = state.tr;
+	// Von hinten nach vorn, dann stimmen die übrigen Stellen noch.
+	for (let pos of stellen.reverse()) {
+		const huelle = () => tr.doc.resolve(pos).parent;
+		while (istHuelle(huelle()) && (wert === 'left' || huelle().attrs.wert !== wert)) pos = herausholen(tr, pos);
+		if (wert !== 'left' && !istHuelle(huelle())) tr.wrap(umfang(tr.doc, pos), [{ type: nodes.ausrichtung, attrs: { wert } }]);
+	}
+	// Gleich ausgerichtete Nachbarn kommen in eine gemeinsame Hülle.
+	const naehte: number[] = [];
+	const [von, bis] = [tr.mapping.map(stellen.at(-1)!, -1) - 1, tr.mapping.map(schluss, 1) + 2];
+	tr.doc.nodesBetween(Math.max(0, von), Math.min(bis, tr.doc.content.size), (n, pos, _, index) => {
+		const davor = index ? tr.doc.resolve(pos).nodeBefore : null;
+		if (istHuelle(n) && davor && istHuelle(davor) && davor.attrs.wert === n.attrs.wert) naehte.push(pos);
+		return !n.isTextblock;
+	});
+	for (const pos of naehte.reverse()) tr.join(pos);
+	dispatch?.(tr.scrollIntoView());
+	return true;
+};
+
+/** Eine Trennlinie teilt Folien, das kann sie nur außerhalb der Hülle. */
+export function linieHinaus(tr: Transaction): Transaction {
+	const stellen: number[] = [];
+	const { from, to } = tr.selection;
+	tr.doc.nodesBetween(Math.max(0, from - 6), Math.min(tr.doc.content.size, to + 6), (n, pos, eltern) => {
+		if (n.type === nodes.linie && istHuelle(eltern!)) stellen.push(pos);
+	});
+	for (const pos of stellen.reverse()) herausholen(tr, pos);
+	return tr;
+}
+
+/** Enter in einem leeren Absatz verließe sonst die Hülle, und die Ausrichtung wäre weg. */
+export const weiterAusgerichtet: Command = (state, dispatch, view) => {
+	const { $from } = state.selection;
+	return $from.depth > 1 && istHuelle($from.node(-1)) && !$from.parent.childCount && splitBlock(state, dispatch, view);
+};
+
 /* ---------- Einfügen ---------- */
 
 const fuegeEin = (node: Node): Command => (state, dispatch) => {
 	const tr = state.tr.replaceSelectionWith(node, node.isInline);
 	if (!tr.docChanged) return false;
-	dispatch?.(tr.scrollIntoView());
+	dispatch?.(linieHinaus(tr).scrollIntoView());
 	return true;
 };
 
@@ -319,7 +408,7 @@ export const zelleDarunter: Command = (state, dispatch, view) => {
 	return true;
 };
 
-export function befehl(a: Auftrag): Command {
+export function befehl(a: Auftrag, titelfest = false): Command {
 	switch (a.art) {
 		case 'zurueck': return undo;
 		case 'vor': return redo;
@@ -332,6 +421,7 @@ export function befehl(a: Auftrag): Command {
 		case 'zeichen': return toggleMark(marks[a.wert]);
 		case 'stil': return stil(a.wert);
 		case 'liste': return liste(a.wert);
+		case 'ausrichtung': return ausrichtung(a.wert, titelfest);
 		case 'tabellenbefehl': return TABELLE[a.wert];
 		case 'sprache': return sprache(a.wert);
 		case 'verweis': return verweis(a.ziel, a.text);

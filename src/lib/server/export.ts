@@ -10,7 +10,7 @@ import { schloss } from './schloss.ts';
 import type { SatzVorlage, Vorlagen } from './vorlagen.ts';
 
 /** Erhöhen, wenn sich der Aufruf ändert: dann entstehen alle Exporte neu. */
-const STAND = 4;
+const STAND = 5;
 
 /** Gleiche Regeln wie in der Vorschau: Listen und Überschriften brauchen keine Leerzeile davor. */
 const FORMAT =

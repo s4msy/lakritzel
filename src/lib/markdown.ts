@@ -1,6 +1,7 @@
 import katex from 'katex';
 import MarkdownItKlasse, { type MarkdownIt } from 'markdown-it';
 import fussnoten from 'markdown-it-footnote';
+import { ausrichtungen } from './ausrichtung.ts';
 import { kommentare } from './kommentare.ts';
 import { alsUrl } from './pfade.ts';
 
@@ -127,6 +128,7 @@ export const md = new MarkdownItKlasse({ html: false, linkify: true, typographer
 	.use(aufgaben)
 	.use(bildzusatz)
 	.use(kommentare)
+	.use(ausrichtungen)
 	.use(zeilen);
 
 const codeblock = md.renderer.rules.fence!;

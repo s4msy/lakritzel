@@ -1,5 +1,6 @@
 <script lang="ts">
 	import 'katex/dist/katex.min.css';
+	import type { EditorState } from 'prosemirror-state';
 	import { onMount, tick } from 'svelte';
 	import { befehl, lage, type Auftrag, type Lage } from '#lib/kritzeln/befehle.ts';
 	import { Kritzelblatt } from '#lib/kritzeln/editor.ts';
@@ -60,6 +61,8 @@
 	const nachTitel = $derived(!blattweise || !papier.titelzeile ? '' : brief ? brief.anrede : papier.zeilen.join('\n'));
 	const alsCss = (s: string) => `"${s.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\a ')}"`;
 
+	const melden = (s: EditorState) => beiLage?.(lage(s, papier.titelfest));
+
 	onMount(() => {
 		blatt = new Kritzelblatt(
 			schreibstelle,
@@ -69,7 +72,7 @@
 					papier = papierVon(t);
 					beiAenderung?.(t);
 				},
-				beiLage: (s) => beiLage?.(lage(s)),
+				beiLage: melden,
 				beiSpeichern: () => beiSpeichern?.(),
 				beiVerweis: () => beiVerweis?.(),
 				beiBearbeiten: () => beiBearbeiten?.(),
@@ -109,13 +112,14 @@
 	export function laden(text: string) {
 		papier = papierVon(text);
 		blatt?.laden(text);
-		if (blatt) beiLage?.(lage(blatt.view.state));
+		if (blatt) melden(blatt.view.state);
 		halter.scrollTo(0, 0);
 	}
 
 	export function aktualisieren(text: string) {
 		papier = papierVon(text);
 		blatt?.aktualisieren(text);
+		if (blatt) melden(blatt.view.state);
 	}
 
 	export const fokus = () => blatt?.view.focus();
@@ -123,7 +127,7 @@
 	export function fuehreAus(a: Auftrag) {
 		if (!blatt) return;
 		const { view } = blatt;
-		befehl(a)(view.state, view.dispatch, view);
+		befehl(a, papier.titelfest)(view.state, view.dispatch, view);
 		view.focus();
 	}
 
@@ -214,8 +218,13 @@
 		line-height: 1.65;
 		overflow-wrap: anywhere;
 	}
-	.halter :global(.blatt :first-child) {
+	.halter :global(:is(.blatt, .blatt :not(.ausrichtung)) > :first-child),
+	.halter :global(.blatt > .ausrichtung:first-child > :first-child) {
 		margin-top: 0;
+	}
+	/* Listen und Code bleiben auch im PDF links */
+	.halter :global(.ausrichtung :is(pre, table, ul, ol)) {
+		text-align: left;
 	}
 	.kopf {
 		display: block;
@@ -542,7 +551,8 @@
 	.papier :global(.blatt .mermaid-quelle svg) {
 		zoom: var(--z);
 	}
-	.papier :global(.blatt > :first-child) {
+	.papier :global(.blatt > :first-child),
+	.papier :global(.blatt > .ausrichtung:first-child > :first-child) {
 		margin-top: 0;
 	}
 

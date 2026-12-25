@@ -1,4 +1,5 @@
 import type { Mark, Node } from 'prosemirror-model';
+import { stoert } from '#lib/ausrichtung.ts';
 import { bloecke as alsKnoten, inline as alsInline, md, type Herkunft } from './lesen.ts';
 import { schema } from './schema.ts';
 
@@ -170,6 +171,8 @@ function setze(alle: Einheit[], art: Art): string {
 type Umfeld = 'absatz' | 'ueberschrift' | 'zelle';
 
 function gelesen(s: string, umfeld: Umfeld, umgebung: object): Node | null {
+	// `:::` könnte erst zusammen mit anderen Absätzen etwas bedeuten.
+	if (umfeld === 'absatz' && stoert(s)) return null;
 	try {
 		if (umfeld === 'zelle') {
 			return schema.node('absatz', null, alsInline(md.parseInline(s, { ...umgebung })[0].children ?? []));
@@ -205,7 +208,9 @@ const einruecken = (s: string, erste: string, weitere: string) =>
 	s.split('\n').map((z, i) => (i === 0 ? erste + z : z ? weitere + z : z)).join('\n');
 
 const istListe = (n: Node | null | undefined) => !!n && n.type.spec.group?.includes('liste');
-const leererAbsatz = (n: Node) => n.type.name === 'absatz' && !einheiten(n, false).length;
+/** Leere Absätze kennt Markdown nicht, auch nicht zentriert. */
+const leer = (n: Node): boolean =>
+	n.type.name === 'ausrichtung' ? n.children.every(leer) : n.type.name === 'absatz' && !einheiten(n, false).length;
 
 function zaun(inhalt: string, sprache: string): string {
 	const laenge = Math.max(3, ...(inhalt.match(/^\s*`{3,}/gm) ?? []).map((s) => s.trim().length + 1));
@@ -239,7 +244,7 @@ function liste(node: Node, umgebung: object, marke: string): string {
 		const kasten = punkt.attrs.erledigt === null ? '' : punkt.attrs.erledigt ? '[x] ' : '[ ] ';
 		const kinder: Node[] = [];
 		punkt.forEach((k, _, n) => {
-			if (n === 0 || !leererAbsatz(k)) kinder.push(k);
+			if (n === 0 || !leer(k)) kinder.push(k);
 		});
 		const inhalt = reihe(kinder, umgebung, node.attrs.locker);
 		punkte.push(einruecken(kasten + inhalt, kopf, ' '.repeat(kopf.length)).trimEnd());
@@ -281,9 +286,10 @@ function block(node: Node, umgebung: object, eigeneMarke = node.attrs.marke): st
 		case 'fussnotentext': return `[^${a.marke}]: ${zeile(node, 'absatz', umgebung).replace(/\n/g, '\n    ')}`.trimEnd();
 		case 'zitat': {
 			const kinder: Node[] = [];
-			node.forEach((k) => void (leererAbsatz(k) || kinder.push(k)));
+			node.forEach((k) => void (leer(k) || kinder.push(k)));
 			return reihe(kinder, umgebung).split('\n').map((z) => (z ? `> ${z}` : '>')).join('\n');
 		}
+		case 'ausrichtung': return `::: ${a.wert}\n${reihe(node.children.filter((k) => !leer(k)), umgebung)}\n:::`;
 		case 'punktliste':
 		case 'zahlenliste': return liste(node, umgebung, eigeneMarke);
 		case 'code': return zaun(node.textContent, a.sprache);
@@ -354,7 +360,7 @@ export function schreiben(doc: Node, vorlage: Vorlage): { text: string; zeilen: 
 	doc.forEach((node, _, i) => {
 		zeilen.push(zeile);
 		const nummer = nummern[i];
-		if (nummer < 0 && leererAbsatz(node)) return;
+		if (nummer < 0 && leer(node)) return;
 		// Ein geänderter Block behält seinen Platz und damit die Abstände der Datei.
 		let platz = nummer;
 		if (nummer < 0) {

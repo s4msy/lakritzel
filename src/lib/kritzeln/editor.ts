@@ -11,7 +11,7 @@ import { goToNextCell, tableEditing } from 'prosemirror-tables';
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
 import { bilderAus } from '#lib/bild.ts';
 import { adresse, ansichten, type Umstand } from './ansichten.ts';
-import { befehl, zelleDarunter } from './befehle.ts';
+import { befehl, linieHinaus, weiterAusgerichtet, zelleDarunter } from './befehle.ts';
 import { lesen } from './lesen.ts';
 import { schema } from './schema.ts';
 import { schreiben, Vorlage } from './schreiben.ts';
@@ -44,7 +44,7 @@ const tasten = (speichern: () => void, verweis: () => void) =>
 		'Mod-b': befehl({ art: 'zeichen', wert: 'fett' }),
 		'Mod-i': befehl({ art: 'zeichen', wert: 'kursiv' }),
 		'Mod-e': befehl({ art: 'zeichen', wert: 'codestueck' }),
-		Enter: chainCommands(zelleDarunter, teilen),
+		Enter: chainCommands(zelleDarunter, teilen, weiterAusgerichtet),
 		'Shift-Enter': chainCommands(exitCode, umbruch),
 		'Mod-Enter': chainCommands(exitCode, umbruch),
 		Backspace: undoInputRule,
@@ -84,9 +84,9 @@ const kuerzel = inputRules({
 		}),
 		new InputRule(/^(?:---|\*\*\*)$/, (state, _, von) => {
 			const $von = state.doc.resolve(von);
-			if ($von.parent.type !== nodes.absatz || $von.depth !== 1) return null;
+			if ($von.parent.type !== nodes.absatz || ($von.depth !== 1 && $von.node(-1).type !== nodes.ausrichtung)) return null;
 			const tr = state.tr.replaceWith($von.before(), $von.after(), [nodes.linie.create(), nodes.absatz.create()]);
-			return tr.setSelection(TextSelection.create(tr.doc, $von.before() + 2));
+			return linieHinaus(tr.setSelection(TextSelection.create(tr.doc, $von.before() + 2)));
 		}),
 		auszeichnung(/(^|[^*])\*\*([^\s*](?:[^*]*[^\s*])?)\*\*$/, marks.fett),
 		auszeichnung(/(^|[^*\w])\*([^\s*](?:[^*]*[^\s*])?)\*$/, marks.kursiv),

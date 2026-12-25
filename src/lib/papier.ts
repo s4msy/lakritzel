@@ -1,4 +1,4 @@
-import { ANGABEN, ersteZeileIstTitel, feldwerte, vorlageVon } from './kopfbereich.ts';
+import { ANGABEN, ersteZeileIstTitel, feldwerte, istPraesentation, vorlageVon } from './kopfbereich.ts';
 import type { VorlagenFeld } from './typen.ts';
 
 /** Maße in Millimetern, an den PDFs der mitgelieferten Vorlagen abgelesen. Ändert sich eine Vorlage, hier nachziehen. */
@@ -42,6 +42,8 @@ export interface Papier {
 	mass: Papiermass;
 	/** Die Überschrift ganz oben ist im PDF der Titel, im Brief der Betreff. */
 	titelzeile: boolean;
+	/** Dann bestimmt die Vorlage, wo er steht. Auf Folien ist er eine gewöhnliche Überschrift. */
+	titelfest: boolean;
 	/** Titel, Autor und Datum aus dem Kopfbereich */
 	titel: string;
 	zeilen: string[];
@@ -54,9 +56,11 @@ const heute = () => new Date().toLocaleDateString('de-DE', { day: 'numeric', mon
 export function papierVon(text: string): Papier {
 	const vorlage = vorlageVon(text);
 	const kopf = feldwerte(text, ANGABEN);
+	const titelzeile = ersteZeileIstTitel(text);
 	const papier: Papier = {
 		mass: MASSE[vorlage] ?? STANDARD,
-		titelzeile: ersteZeileIstTitel(text),
+		titelzeile,
+		titelfest: titelzeile && !istPraesentation(text),
 		titel: String(kopf?.title ?? ''),
 		zeilen: [kopf?.author, kopf?.date].filter(Boolean).map(String),
 		brief: null
