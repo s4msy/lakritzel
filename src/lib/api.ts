@@ -1,5 +1,8 @@
 import { alsUrl } from './pfade.ts';
-import type { ExportStatus, Fassung, SpeicherErgebnis, SyncStatus, Vorlage } from './typen.ts';
+import type { Folie } from './folien.ts';
+import type {
+	Bescheid, ExportStatus, Fassung, Freigabe, Gastnotiz, GastSync, GastSyncErgebnis, Recht, Serverstand, SpeicherErgebnis, Vorlage, Vorschlag
+} from './typen.ts';
 
 export class ApiFehler extends Error {
 	constructor(
@@ -20,6 +23,7 @@ interface Rufoptionen {
 	frist?: number;
 	/** Die Antwort ist eine Datei und wird nicht gebraucht. */
 	datei?: boolean;
+	kopf?: Record<string, string>;
 }
 
 /** Mehr nimmt der Browser bei keepalive nicht an. */
@@ -33,7 +37,7 @@ async function ruf<T>(url: string, methode = 'GET', daten?: unknown, o: Rufoptio
 		const r = await fetch(url, {
 			method: methode,
 			keepalive: !!o.keepalive && klein,
-			headers: daten === undefined || formular ? {} : { 'Content-Type': 'application/json' },
+			headers: { ...o.kopf, ...(daten === undefined || formular ? {} : { 'Content-Type': 'application/json' }) },
 			body,
 			signal: o.frist ? AbortSignal.timeout(o.frist) : undefined
 		});
@@ -62,9 +66,9 @@ export const api = {
 		ruf<SpeicherErgebnis>(note(pfad), 'PUT', { inhalt, basis, basisInhalt }, { keepalive, frist: 30_000 }),
 	umbenennen: (pfad: string, nach: string) => ruf<{ pfad: string }>(note(pfad), 'PATCH', { nach }),
 	loeschen: (pfad: string) => ruf<object>(note(pfad), 'DELETE'),
-	status: () => ruf<SyncStatus>('/api/status', 'GET', undefined, { frist: 8_000 }),
-	quittieren: () => ruf<SyncStatus>('/api/status', 'DELETE'),
-	abgleichen: () => ruf<SyncStatus>('/api/sync', 'POST'),
+	status: () => ruf<Serverstand>('/api/status', 'GET', undefined, { frist: 8_000 }),
+	quittieren: () => ruf<Serverstand>('/api/status', 'DELETE'),
+	abgleichen: () => ruf<Serverstand>('/api/sync', 'POST'),
 	vorlagen: () => ruf<Vorlage[]>('/api/templates'),
 	vorlageAusGit: (url: string) => ruf<{ id: string }>('/api/templates', 'POST', { url }),
 	vorlageAusZip: (zip: File) => {
@@ -80,5 +84,23 @@ export const api = {
 	},
 	exportStatus: (pfad: string) => ruf<ExportStatus>(`/api/export/${alsUrl(pfad)}`),
 	exportUrl: (pfad: string, format: 'pdf' | 'tex') => `/api/export/${alsUrl(pfad)}?format=${format}`,
-	exportBauen: (pfad: string, format: 'pdf' | 'tex') => ruf<void>(`/api/export/${alsUrl(pfad)}?format=${format}`, 'GET', undefined, { datei: true })
+	exportBauen: (pfad: string, format: 'pdf' | 'tex') => ruf<void>(`/api/export/${alsUrl(pfad)}?format=${format}`, 'GET', undefined, { datei: true }),
+	freigaben: (pfad: string) => ruf<Freigabe[]>(`/api/shares?note=${encodeURIComponent(pfad)}`),
+	freigeben: (pfad: string, recht: Recht, tage: number | null) => ruf<Freigabe[]>('/api/shares', 'POST', { pfad, recht, tage }),
+	freigabeBeenden: (id: string) => ruf<object>(`/api/shares/${id}`, 'DELETE'),
+	vorschlag: (id: string, nr: number) => ruf<Vorschlag | null>(`/api/shares/${id}/guests/${nr}`),
+	vorschlagEntscheiden: (id: string, nr: number, art: Bescheid['art'], v: Vorschlag) =>
+		ruf<object>(`/api/shares/${id}/guests/${nr}`, 'POST', { art, alt: v.alt.hash, neu: v.neu.hash })
+};
+
+const gast = (token: string) => `/api/guest/${encodeURIComponent(token)}`;
+
+/** Was ein Gast mit seinem Link darf */
+export const gastApi = {
+	dateien: (token: string) => `${gast(token)}/files/`,
+	ansehen: (token: string, schluessel: string, bekannt = '') =>
+		ruf<Gastnotiz>(`${gast(token)}?hash=${bekannt}`, 'GET', undefined, { kopf: { 'X-Gast': schluessel }, frist: 20_000 }),
+	folien: (token: string, bekannt = '') =>
+		ruf<{ titel: string; recht: Recht; hash: string; folien?: Folie[] }>(`${gast(token)}/slides?hash=${bekannt}`, 'GET', undefined, { frist: 20_000 }),
+	abgleichen: (token: string, daten: GastSync) => ruf<GastSyncErgebnis>(gast(token), 'POST', daten, { frist: 60_000 })
 };

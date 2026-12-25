@@ -15,6 +15,8 @@ import { befehl, zelleDarunter } from './befehle.ts';
 import { lesen } from './lesen.ts';
 import { schema } from './schema.ts';
 import { schreiben, Vorlage } from './schreiben.ts';
+import { vergleicher } from './vergleich.ts';
+import type { Vergleich } from '#lib/vergleich.ts';
 
 const { nodes, marks } = schema;
 
@@ -174,18 +176,20 @@ export class Kritzelblatt {
 	#still = false;
 	#umstand: Umstand;
 	#plugins: Plugin[];
+	#vergleicher = vergleicher();
 
-	constructor(halter: HTMLElement, u: Omit<Umstand, 'neuZeichnen'>, r: Rueckrufe) {
+	constructor(halter: HTMLElement, u: Omit<Umstand, 'neuZeichnen'>, r: Rueckrufe, nurLesen = false) {
 		this.#umstand = { ...u, neuZeichnen: new Set() };
 		this.#plugins = [
-			kuerzel, tasten(r.beiSpeichern, r.beiVerweis), keymap(baseKeymap), tableEditing(), history(), dropCursor({ class: 'einfuegemarke' }), gapCursor(), verzierung, schluss
+			kuerzel, tasten(r.beiSpeichern, r.beiVerweis), keymap(baseKeymap), tableEditing(), history(), dropCursor({ class: 'einfuegemarke' }), gapCursor(), verzierung, schluss, this.#vergleicher.plugin
 		];
 		const { doc, herkunft } = lesen('');
 		this.#vorlage = new Vorlage(herkunft, doc);
 		this.view = new EditorView(halter, {
 			state: EditorState.create({ doc, plugins: this.#plugins }),
 			nodeViews: ansichten(this.#umstand),
-			attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Notiz', lang: 'de', spellcheck: 'true', class: 'blatt' },
+			editable: () => !nurLesen,
+			attributes: { ...(nurLesen ? { role: 'document' } : { role: 'textbox', 'aria-multiline': 'true' }), 'aria-label': 'Notiz', lang: 'de', spellcheck: 'true', class: 'blatt' },
 			dispatchTransaction: (tr) => {
 				this.view.updateState(this.view.state.apply(tr));
 				if (tr.docChanged && !this.#still) {
@@ -198,13 +202,13 @@ export class Kritzelblatt {
 			},
 			handleDOMEvents: { focus: () => (r.beiFokus(), false) },
 			handleClick: (view, pos, e) => {
-				const link = (e.ctrlKey || e.metaKey) && view.state.doc.resolve(pos).marks().find((m) => m.type === marks.verweis);
+				const link = (nurLesen || e.ctrlKey || e.metaKey) && view.state.doc.resolve(pos).marks().find((m) => m.type === marks.verweis);
 				if (!link) return false;
-				r.beiOeffnen(adresse(u.pfad(), link.attrs.ziel));
+				r.beiOeffnen(adresse(u.pfad(), link.attrs.ziel, u.dateien()));
 				return true;
 			},
 			handleDoubleClickOn: (_, __, node, ___, ____, direkt) => {
-				if (!direkt || !['formel', 'quellblock', 'bild', 'befehl', 'fussnote'].includes(node.type.name)) return false;
+				if (nurLesen || !direkt || !['formel', 'quellblock', 'bild', 'befehl', 'fussnote'].includes(node.type.name)) return false;
 				r.beiBearbeiten();
 				return true;
 			},
@@ -240,6 +244,7 @@ export class Kritzelblatt {
 		const state = EditorState.create({ doc: mitSchluss(doc), plugins: this.#plugins });
 		this.view.updateState(state);
 		this.#merke(herkunft, text);
+		this.#vergleicher.rechne(this.view);
 	}
 
 	/** Übernimmt eine neuere Fassung derselben Notiz und hält die Schreibmarke. */
@@ -262,6 +267,11 @@ export class Kritzelblatt {
 			this.#still = false;
 		}
 		this.#merke(herkunft, text);
+	}
+
+	/** Hebt Änderungen gegenüber einer anderen Fassung hervor. Null schaltet das ab. */
+	vergleichen(v: Vergleich | null) {
+		this.#vergleicher.setze(this.view, v);
 	}
 
 	#merke(herkunft: ReturnType<typeof lesen>['herkunft'], text: string) {

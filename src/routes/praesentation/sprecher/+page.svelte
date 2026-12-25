@@ -3,10 +3,10 @@
 	import { page } from '$app/state';
 	import Folie from '#lib/components/Folie.svelte';
 	import { dunkelheit } from '#lib/dunkel.svelte.ts';
-	import { Vortrag } from '#lib/vortrag.svelte.ts';
+	import { ausNotiz, Vortrag } from '#lib/vortrag.svelte.ts';
 
 	const pfad = page.url.searchParams.get('notiz') ?? '';
-	const v = new Vortrag(pfad);
+	const v = new Vortrag(pfad, ausNotiz(pfad));
 	const farbe = dunkelheit();
 
 	let start = $state(Date.now());

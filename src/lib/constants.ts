@@ -2,6 +2,9 @@
 export const ANSICHTEN = { kritzeln: 'Kritzeln', beides: 'Beides', text: 'Markdown' } as const;
 export type Ansicht = keyof typeof ANSICHTEN;
 
+/** Was ein Freigabelink erlauben kann */
+export const RECHTE = { schreiben: 'Mitschreiben', lesen: 'Lesen', praesentieren: 'Präsentation ansehen' } as const;
+
 /** Ab hier gilt das Layout fürs Handy, hochkant wie quer. Dieselbe Bedingung steht in den Stilen der Komponenten. */
 export const SCHMAL = '(max-width: 800px), (max-width: 960px) and (max-height: 500px) and (pointer: coarse)';
 

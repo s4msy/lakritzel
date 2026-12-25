@@ -152,7 +152,7 @@ export function relativ(pfad: string, ziel: string): string | null {
 md.renderer.rules.image = (tokens, i, o, env, self) => {
 	const t = tokens[i];
 	const lokal = relativ(String(env?.pfad ?? ''), String(t.attrGet('src') ?? ''));
-	if (lokal !== null) t.attrSet('src', `/files/${alsUrl(lokal)}`);
+	if (lokal !== null) t.attrSet('src', `${env?.dateien ?? '/files/'}${alsUrl(lokal)}`);
 	const breite = bildbreite(String(t.meta?.zusatz ?? ''));
 	if (breite) t.attrSet('style', `width: ${breite}`);
 	t.attrSet('alt', self.renderInlineAsText(t.children ?? [], o, env));
@@ -170,7 +170,7 @@ md.renderer.rules.link_open = (tokens, i, o, env, self) => {
 		// Ein Klick darf den Vortrag nicht beenden.
 		if (env?.folie) t.attrSet('target', '_blank');
 	} else if (!href.startsWith('#')) {
-		if (lokal !== null) t.attrSet('href', `/files/${alsUrl(lokal)}`);
+		if (lokal !== null) t.attrSet('href', `${env?.dateien ?? '/files/'}${alsUrl(lokal)}`);
 		t.attrSet('target', '_blank');
 		t.attrSet('rel', 'noopener noreferrer');
 	}

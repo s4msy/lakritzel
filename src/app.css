@@ -82,3 +82,28 @@ input:not([type='checkbox']) {
 .fehler {
 	color: var(--color-danger);
 }
+
+/* Änderungen gegenüber einer anderen Fassung. Die Linien tragen die Aussage auch ohne Farbe. */
+.vgl-neu {
+	background: color-mix(in srgb, var(--color-code) 22%, transparent);
+	text-decoration: underline 2px var(--color-code);
+	text-underline-offset: 0.2em;
+}
+.vgl-fremd {
+	background: color-mix(in srgb, var(--color-link) 18%, transparent);
+	text-decoration: underline 2px dotted var(--color-link);
+	text-underline-offset: 0.2em;
+}
+.vgl-weg {
+	background: color-mix(in srgb, var(--color-danger) 14%, transparent);
+	color: var(--color-danger);
+	text-decoration: line-through;
+	white-space: pre-wrap;
+}
+:is(img, div, hr, pre):is(.vgl-neu, .vgl-fremd) {
+	outline: 2px solid var(--color-code);
+	outline-offset: 2px;
+}
+:is(img, div, hr, pre).vgl-fremd {
+	outline: 2px dotted var(--color-link);
+}

@@ -4,6 +4,7 @@
 	import { aufbereiten } from '#lib/bild.ts';
 	import type { Ansicht } from '#lib/constants.ts';
 	import { adresse } from '#lib/kritzeln/ansichten.ts';
+	import type { Vergleich } from '#lib/vergleich.ts';
 	import type { Auftrag, Lage, Tabellenbefehl } from '#lib/kritzeln/befehle.ts';
 	import { verweisZu, type Dialogart } from '#lib/kritzeln/dialog.ts';
 	import Angaben from './Angaben.svelte';
@@ -18,6 +19,8 @@
 		ansicht,
 		notizen,
 		praesentation,
+		gast = null,
+		vergleich = null,
 		beiPraesentation,
 		beiAenderung,
 		beiSpeichern
@@ -27,10 +30,15 @@
 		ansicht: Ansicht;
 		notizen: string[];
 		praesentation: boolean;
+		/** Bei Gästen: Anfang der Adresse für Bilder. Sie können keine hochladen und keine anderen Notizen öffnen. */
+		gast?: string | null;
+		vergleich?: Vergleich | null;
 		beiPraesentation: () => void;
 		beiAenderung: (text: string) => void;
 		beiSpeichern: () => void;
 	} = $props();
+
+	const dateien = $derived(gast ?? '/files/');
 
 	let editor: Editor;
 	let kritzeln: Kritzeln;
@@ -140,12 +148,16 @@
 	/* Bilder: auswählen, hineinziehen oder einfügen. Sie landen im Notiz-Repo, im Text steht der Verweis. */
 	let auswahlfeld: HTMLInputElement;
 	let laedt = $state(0);
-	let bildfehler = $state<string | null>(null);
+	let meldung = $state<string | null>(null);
 
 	async function hochladen(dateien: File[]) {
 		const notiz = pfad;
 		const seite = aktiv === 'text' ? editor : kritzeln;
-		bildfehler = null;
+		meldung = null;
+		if (gast !== null) {
+			meldung = 'In geteilten Notizen lassen sich keine Bilder einfügen.';
+			return;
+		}
 		laedt += dateien.length;
 		for (const datei of dateien) {
 			try {
@@ -154,7 +166,7 @@
 				if (notiz !== pfad) throw new Error(`Du hast die Notiz gewechselt. Das Bild liegt unter „${bild}“, ist aber nirgends eingefügt.`);
 				seite.fuehreAus({ art: 'bild', ziel: verweisZu(notiz, bild), text: seite === kritzeln ? (lage?.bild?.text ?? '') : '' });
 			} catch (e) {
-				bildfehler = ohneVerbindung(e) ? 'Bilder lassen sich erst wieder mit Netz einfügen.' : (e as Error).message;
+				meldung = ohneVerbindung(e) ? 'Bilder lassen sich erst wieder mit Netz einfügen.' : (e as Error).message;
 			} finally {
 				laedt--;
 			}
@@ -176,7 +188,8 @@
 	}
 
 	function oeffne({ url, notiz }: { url: string; notiz: boolean }) {
-		if (notiz) void goto(url);
+		if (notiz && gast !== null) meldung = 'Dieser Link führt zu einer Notiz, die nicht geteilt ist.';
+		else if (notiz) void goto(url);
 		else window.open(url, '_blank', 'noopener,noreferrer');
 	}
 
@@ -188,11 +201,12 @@
 </script>
 
 <div class="rahmen">
-	<Werkzeugleiste lage={aktiv === 'text' ? null : lage} beiAuftrag={auftrag} beiDialog={dialog} {praesentation} {beiPraesentation} beiAngaben={() => angaben.oeffnen(text)} />
+	<Werkzeugleiste lage={aktiv === 'text' ? null : lage} beiAuftrag={auftrag} beiDialog={dialog} {praesentation} {beiPraesentation} bilder={gast === null} beiAngaben={() => angaben.oeffnen(text)} />
 	<div class="flaeche {ansicht}">
 		<section class="links" aria-label="Markdown" {@attach bedient('text')}>
 			<Editor
 				bind:this={editor}
+				{vergleich}
 				beiAenderung={ausText}
 				{beiSpeichern}
 				beiScroll={(z) => gerollt('text', z)}
@@ -203,6 +217,8 @@
 		<section class="rechts" aria-label="Kritzeln" {@attach bedient('kritzeln')}>
 			<Kritzeln
 				bind:this={kritzeln}
+				{dateien}
+				{vergleich}
 				{pfad}
 				{dunkel}
 				beiAenderung={ausKritzeln}
@@ -233,10 +249,10 @@
 		}}
 	/>
 	{#if laedt}<div class="kontext" role="status">{laedt === 1 ? 'Das Bild wird' : `${laedt} Bilder werden`} hochgeladen …</div>{/if}
-	{#if bildfehler}
+	{#if meldung}
 		<div class="kontext" role="alert">
-			<span class="fehler">{bildfehler}</span>
-			<button type="button" onclick={() => (bildfehler = null)}>Schließen</button>
+			<span class="fehler">{meldung}</span>
+			<button type="button" onclick={() => (meldung = null)}>Schließen</button>
 		</div>
 	{/if}
 	<!-- Unten, damit der Text beim Betreten einer Tabelle nicht springt -->
@@ -244,12 +260,12 @@
 		<div class="kontext" role="toolbar" aria-label="Werkzeuge zur Auswahl">
 			{#if lage.verweis}
 				<span class="ziel" title={lage.verweis.ziel}>{lage.verweis.ziel}</span>
-				<button type="button" onclick={() => oeffne(adresse(pfad, lage!.verweis!.ziel))}>Öffnen</button>
+				<button type="button" onclick={() => oeffne(adresse(pfad, lage!.verweis!.ziel, dateien))}>Öffnen</button>
 				<button type="button" onclick={() => dialog('verweis')}>Ändern</button>
 				<button type="button" onclick={() => auftrag({ art: 'verweisWeg' })}>Link entfernen</button>
 			{/if}
 			{#if lage.quelle || lage.bild}
-				{#if lage.bild}<button type="button" onclick={() => dialog('bild')}>Austauschen</button>{/if}
+				{#if lage.bild && gast === null}<button type="button" onclick={() => dialog('bild')}>Austauschen</button>{/if}
 				<button type="button" onclick={bearbeiten}>{lage.bild ? 'Beschreibung' : lage.quelle!.was === 'formel' ? 'Formel' : lage.quelle!.was === 'diagramm' ? 'Diagramm' : 'Quelltext'} bearbeiten</button>
 			{/if}
 			{#if lage.bild}

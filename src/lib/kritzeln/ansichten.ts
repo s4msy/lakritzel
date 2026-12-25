@@ -7,6 +7,8 @@ import { alsUrl } from '#lib/pfade.ts';
 export interface Umstand {
 	pfad: () => string;
 	dunkel: () => boolean;
+	/** Anfang der Adresse, unter der Bilder aus dem Repo zu haben sind */
+	dateien: () => string;
 	/** Zeichnungen, die vom Farbschema abhängen */
 	neuZeichnen: Set<() => void>;
 }
@@ -19,11 +21,11 @@ const el = <K extends keyof HTMLElementTagNameMap>(name: K, klasse = '', text = 
 };
 
 /** Adresse eines Links oder Bildes, wie der Browser sie braucht. */
-export function adresse(pfad: string, ziel: string): { url: string; notiz: boolean } {
+export function adresse(pfad: string, ziel: string, dateien = '/files/'): { url: string; notiz: boolean } {
 	const lokal = relativ(pfad, ziel);
 	if (lokal === null) return { url: ziel, notiz: false };
 	if (lokal.toLowerCase().endsWith('.md')) return { url: `/?notiz=${encodeURIComponent(lokal)}`, notiz: true };
-	return { url: `/files/${alsUrl(lokal)}`, notiz: false };
+	return { url: `${dateien}${alsUrl(lokal)}`, notiz: false };
 }
 
 /* ---------- Ansichten ---------- */
@@ -49,7 +51,7 @@ export function ansichten(u: Umstand): Record<string, NodeViewConstructor> {
 			const img = el('img');
 			img.loading = 'lazy';
 			return gezeichnet(img, node, (n) => {
-				img.src = adresse(u.pfad(), n.attrs.ziel).url;
+				img.src = adresse(u.pfad(), n.attrs.ziel, u.dateien()).url;
 				img.alt = n.attrs.text;
 				img.title = n.attrs.titel;
 				img.style.width = bildbreite(n.attrs.zusatz);
@@ -87,6 +89,7 @@ export function ansichten(u: Umstand): Record<string, NodeViewConstructor> {
 			box.type = 'checkbox';
 			box.contentEditable = 'false';
 			box.checked = node.attrs.erledigt;
+			box.disabled = !view.editable;
 			box.ariaLabel = 'Erledigt';
 			box.addEventListener('change', () => {
 				const pos = getPos();

@@ -3,10 +3,10 @@
 	import { page } from '$app/state';
 	import Folie from '#lib/components/Folie.svelte';
 	import { zeichneDiagramme } from '#lib/diagramme.ts';
-	import { Vortrag } from '#lib/vortrag.svelte.ts';
+	import { ausNotiz, Vortrag } from '#lib/vortrag.svelte.ts';
 
 	const pfad = page.url.searchParams.get('notiz') ?? '';
-	const v = new Vortrag(pfad);
+	const v = new Vortrag(pfad, ausNotiz(pfad));
 	let halter = $state<HTMLElement>();
 	let bereit = $state(false);
 

@@ -13,7 +13,8 @@ const BILD = ['.png', '.jpg', '.jpeg', '.pdf'];
 /** Nur diese Arten verlassen die Ablage. Andere Notizen gehören ausdrücklich nicht dazu. */
 const ERLAUBT = new Set([...BILD, '.tex', '.sty', '.cls', '.bib', '.csv', '.lua', '.ttf', '.otf']);
 
-function* genannt(text: string): Generator<[name: string, endungen: string[]]> {
+/** Alle Dateinamen, die ein Text einbindet, so wie sie dastehen. */
+export function* genannt(text: string): Generator<[name: string, endungen: string[]]> {
 	const dekodiert = (s: string) => {
 		try {
 			return decodeURIComponent(s);

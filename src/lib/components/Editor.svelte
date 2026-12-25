@@ -2,22 +2,25 @@
 	import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 	import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 	import { languages } from '@codemirror/language-data';
-	import { EditorSelection, EditorState } from '@codemirror/state';
-	import { EditorView, keymap } from '@codemirror/view';
+	import { EditorSelection, EditorState, StateEffect, StateField } from '@codemirror/state';
+	import { Decoration, type DecorationSet, EditorView, keymap, WidgetType } from '@codemirror/view';
 	import { tags as t } from '@lezer/highlight';
 	import { basicSetup } from 'codemirror';
 	import { redo, undo } from '@codemirror/commands';
 	import { onMount } from 'svelte';
 	import { bilderAus } from '#lib/bild.ts';
 	import type { Auftrag } from '#lib/kritzeln/befehle.ts';
+	import { textfunde, type Vergleich } from '#lib/vergleich.ts';
 
 	let {
+		vergleich = null,
 		beiAenderung,
 		beiSpeichern,
 		beiScroll,
 		beiFokus,
 		beiBildern
 	}: {
+		vergleich?: Vergleich | null;
 		beiAenderung: (text: string) => void;
 		beiSpeichern: () => void;
 		beiScroll: (zeile: number) => void;
@@ -64,7 +67,53 @@
 		return true;
 	};
 
+	/* ---------- Änderungen gegenüber einer anderen Fassung ---------- */
+
+	class Geloescht extends WidgetType {
+		readonly text: string;
+		constructor(text: string) {
+			super();
+			this.text = text;
+		}
+		eq(o: Geloescht) {
+			return o.text === this.text;
+		}
+		toDOM() {
+			const el = document.createElement('span');
+			el.className = 'vgl-weg';
+			el.textContent = this.text.replace(/\n+$/, '') || '↵';
+			return el;
+		}
+	}
+
+	const setzen = StateEffect.define<DecorationSet>();
+	const unterschiede = StateField.define<DecorationSet>({
+		create: () => Decoration.none,
+		update(da, tr) {
+			let d = da.map(tr.changes);
+			for (const e of tr.effects) if (e.is(setzen)) d = e.value;
+			return d;
+		},
+		provide: (f) => EditorView.decorations.from(f)
+	});
+	let rechner: ReturnType<typeof setTimeout> | undefined;
+
+	function hervorheben(v: Vergleich | null) {
+		clearTimeout(rechner);
+		if (!view?.state.field(unterschiede, false)) return;
+		const funde = v ? textfunde(view.state.doc.toString(), v) : [];
+		const marken = funde.map((f) =>
+			f.art === 'weg'
+				? Decoration.widget({ widget: new Geloescht(f.text), side: -1 }).range(f.von)
+				: Decoration.mark({ class: `vgl-${f.art}` }).range(f.von, f.bis)
+		);
+		view.dispatch({ effects: setzen.of(Decoration.set(marken, true)) });
+	}
+
+	$effect(() => hervorheben(vergleich));
+
 	const erweiterungen = [
+		unterschiede,
 		keymap.of([
 			{ key: 'Mod-s', preventDefault: true, run: () => (beiSpeichern(), true) },
 			{ key: 'Mod-b', preventDefault: true, run: umschliessen('**') },
@@ -76,6 +125,10 @@
 		EditorView.lineWrapping,
 		EditorView.contentAttributes.of({ 'aria-label': 'Markdown-Text', spellcheck: 'true', lang: 'de' }),
 		EditorView.updateListener.of((u) => {
+			if (u.docChanged && vergleich) {
+				clearTimeout(rechner);
+				rechner = setTimeout(() => hervorheben(vergleich), 200);
+			}
 			if (u.docChanged && !still) beiAenderung(u.state.doc.toString());
 		}),
 		EditorView.domEventHandlers({
@@ -110,12 +163,16 @@
 
 	onMount(() => {
 		view = new EditorView({ parent: halter });
-		return () => view?.destroy();
+		return () => {
+			clearTimeout(rechner);
+			view?.destroy();
+		};
 	});
 
 	/** Lädt eine andere Notiz, mit frischer Rückgängig-Liste. */
 	export function laden(text: string) {
 		view?.setState(EditorState.create({ doc: text, extensions: erweiterungen }));
+		hervorheben(vergleich);
 		view?.scrollDOM.scrollTo(0, 0);
 	}
 

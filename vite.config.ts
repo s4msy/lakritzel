@@ -10,6 +10,8 @@ export default defineConfig({
 	plugins: [
 		sveltekit({
 			adapter: adapter(),
+			// Meldet +layout.svelte an, aber nur beim Besitzer. Gäste brauchen kein Programm auf Vorrat.
+			serviceWorker: { register: false },
 			csp: {
 				directives: {
 					'default-src': ['self'],

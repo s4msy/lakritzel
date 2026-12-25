@@ -1,17 +1,21 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Abgleich } from '#lib/abgleich.ts';
 	import { api, ApiFehler, ohneVerbindung } from '#lib/api.ts';
+	import { baum, type Ordner, ordnerVon } from '#lib/baum.ts';
+	import Farbschalter from '#lib/components/Farbschalter.svelte';
 	import Schreibflaeche from '#lib/components/Schreibflaeche.svelte';
 	import Symbol, { type Symbolname } from '#lib/components/Symbol.svelte';
+	import Teilen from '#lib/components/Teilen.svelte';
 	import Vorlagen from '#lib/components/Vorlagen.svelte';
+	import Vorschlag from '#lib/components/Vorschlag.svelte';
 	import { ANSICHTEN, BILDLAGER, SCHMAL, SENDEN, type Ansicht } from '#lib/constants.ts';
 	import { istPraesentation, praesentationSetzen } from '#lib/kopfbereich.ts';
 	import { Lager, type Nachricht, textVon } from '#lib/lager.ts';
 	import { pruefeNotizPfad } from '#lib/pfade.ts';
-	import type { ExportStatus, Fassung, SyncStatus } from '#lib/typen.ts';
+	import type { Bescheid, ExportStatus, Fassung, Serverstand } from '#lib/typen.ts';
 
 	/** So lange nach dem letzten Tastendruck geht der Text zum Server. Auf dem Gerät liegt er sofort. */
 	const SENDEPAUSE = 1200;
@@ -26,8 +30,19 @@
 		return a as Ansicht;
 	}
 
+	function gemerkteOrdner(): string[] {
+		try {
+			const o: unknown = JSON.parse(localStorage.getItem('zugeklappt') ?? '[]');
+			return Array.isArray(o) ? o.filter((p) => typeof p === 'string') : [];
+		} catch {
+			return [];
+		}
+	}
+
 	let liste = $state<string[]>([]);
 	let filter = $state('');
+	/** Zugeklappte Ordner der Notizliste, je Gerät gemerkt */
+	let zugeklappt = $state<string[]>(gemerkteOrdner());
 	let pfad = $state<string | null>(null);
 	let text = $state('');
 	/** Stand des Textes im Lager auf diesem Gerät */
@@ -38,7 +53,7 @@
 	let offene = $state<string[]>([]);
 	let offline = $state(!navigator.onLine);
 	let dauerhaft = $state(lager.dauerhaft);
-	let sync = $state<SyncStatus | null>(null);
+	let sync = $state<Serverstand | null>(null);
 	let pdf = $state<ExportStatus | null>(null);
 	let pdfLaeuft = $state(false);
 	let fehler = $state<string | null>(null);
@@ -50,6 +65,8 @@
 
 	let flaeche = $state<Schreibflaeche>();
 	let vorlagen = $state<Vorlagen>();
+	let teilen = $state<Teilen>();
+	let vorschlag = $state<Vorschlag>();
 	/** Aktionen der Notiz: auf breiten Schirmen eine Reihe Knöpfe, auf schmalen ein Menü */
 	let mehr = $state<HTMLElement>();
 	let listenfeld: HTMLElement;
@@ -64,16 +81,9 @@
 	const schmutzig = $derived(pfad !== null && text !== gesichert);
 	const uebertragen = $derived(!schmutzig && (pfad === null || !offene.includes(pfad)));
 	const stand = $derived(pdfLaeuft ? 'Exportiert …' : uebertragen ? 'Gespeichert' : offline && dauerhaft && !schmutzig ? 'Offline gesichert' : 'Ungespeichert');
-	const gruppen = $derived.by(() => {
-		const f = filter.trim().toLocaleLowerCase('de');
-		const g = new Map<string, string[]>([['', []]]);
-		for (const p of liste) {
-			if (f && !p.toLocaleLowerCase('de').includes(f)) continue;
-			const ordner = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
-			g.set(ordner, [...(g.get(ordner) ?? []), p]);
-		}
-		return [...g].filter(([, e]) => e.length);
-	});
+	const suche = $derived(filter.trim().toLocaleLowerCase('de'));
+	const treffer = $derived(suche ? liste.filter((p) => p.toLocaleLowerCase('de').includes(suche)) : liste);
+	const wurzel = $derived(baum(treffer));
 	const syncText = $derived.by(() => {
 		if (offline) return !offene.length ? 'Offline' : offene.length === 1 ? 'Offline, 1 Notiz wartet' : `Offline, ${offene.length} Notizen warten`;
 		if (!sync) return '';
@@ -82,6 +92,9 @@
 		if (sync.zustand === 'offen') return 'Abgleich steht an';
 		return sync.remote ? 'Mit Git abgeglichen' : 'Lokal in Git gesichert';
 	});
+	/** Geteilte Notizen, auf denen Vorschläge von Gästen warten */
+	const vorschlaege = $derived(Object.entries(sync?.geteilt ?? {}).filter(([, n]) => n));
+	let vertagt = $state('');
 	const NUR_ONLINE = 'Geht erst wieder mit Netz';
 	const name = (p: string) => p.slice(p.lastIndexOf('/') + 1).replace(/\.md$/i, '');
 	const adresse = (p: string) => `/?notiz=${encodeURIComponent(p)}`;
@@ -262,11 +275,31 @@
 		if (n.willUnload && (schmutzig || (!dauerhaft && offene.length))) n.cancel();
 	});
 
+	/* ---------- Ordner der Notizliste ---------- */
+
+	function klappen(ordner: string) {
+		const vorhanden = new Set(liste.flatMap(ordnerVon));
+		const neu = zugeklappt.includes(ordner) ? zugeklappt.filter((o) => o !== ordner) : [...zugeklappt, ordner];
+		// Ordner, die es nicht mehr gibt, braucht sich niemand zu merken.
+		zugeklappt = neu.filter((o) => vorhanden.has(o));
+		localStorage.setItem('zugeklappt', JSON.stringify(zugeklappt));
+	}
+
+	// Eine geöffnete Notiz soll in der Liste zu sehen sein. Danach darf ihr Ordner wieder zu.
+	$effect(() => {
+		const eltern = pfad === null ? [] : ordnerVon(pfad);
+		untrack(() => {
+			if (!eltern.some((o) => zugeklappt.includes(o))) return;
+			zugeklappt = zugeklappt.filter((o) => !eltern.includes(o));
+			localStorage.setItem('zugeklappt', JSON.stringify(zugeklappt));
+		});
+	});
+
 	/* ---------- Stand des Servers ---------- */
 
 	let gespiegelt: string | null = null;
 
-	async function uebernehmen(neu: SyncStatus) {
+	async function uebernehmen(neu: Serverstand) {
 		sync = neu;
 		if (neu.stand === gespiegelt) return;
 		await abgleich.spiegeln();
@@ -397,6 +430,39 @@
 		else location.href = url;
 	}
 
+	/* ---------- Teilen mit Gästen ---------- */
+
+	async function teilenOeffnen(p: string) {
+		if (p === pfad) await speichern();
+		const e = await lager.lesen(p);
+		await teilen?.oeffnen(p, !!e && istPraesentation(textVon(e)));
+	}
+
+	/** Zeigt den Vorschlag, bei mehreren die Auswahl. */
+	async function vorschlagAnsehen(p: string) {
+		try {
+			const alle = (await api.freigaben(p)).flatMap((f) => f.gaeste.filter((g) => g.offen).map((g) => [f.id, g.nr] as const));
+			if (alle.length === 1) await vorschlag?.oeffnen(...alle[0]);
+			else await teilenOeffnen(p);
+		} catch (e) {
+			melde(e);
+		}
+	}
+
+	async function serverNeuLesen() {
+		try {
+			gespiegelt = null;
+			await uebernehmen(await api.status());
+		} catch (e) {
+			melde(e);
+		}
+	}
+
+	async function entschieden(art: Bescheid['art'], wer: string) {
+		await serverNeuLesen();
+		hinweis = art === 'angenommen' ? `Die Änderungen von ${wer} stehen jetzt in der Notiz.` : `Die Änderungen von ${wer} sind abgelehnt. Deine Notiz ist unverändert.`;
+	}
+
 	/* ---------- Anlegen, umbenennen, löschen ---------- */
 
 	function dialogOeffnen(art: typeof dialogArt, ziel = '') {
@@ -503,6 +569,7 @@
 			return;
 		}
 		await lager.leeren();
+		localStorage.removeItem('zugeklappt');
 		await globalThis.caches?.delete(BILDLAGER);
 		formular.submit();
 	}
@@ -525,6 +592,30 @@
 	</button>
 {/snippet}
 
+{#snippet inhalt(o: Ordner)}
+	{#if o.notizen.length}
+		<ul>
+			{#each o.notizen as p (p)}
+				<li>
+					<a href={adresse(p)} aria-current={p === pfad ? 'page' : undefined} onclick={() => (leiste = false)}>{name(p)}</a>
+					{const geteilt = $derived(sync?.geteilt[p])}
+					<button class={['teilen', { geteilt: geteilt !== undefined }]} onclick={() => teilenOeffnen(p)} disabled={offline} aria-label="„{name(p)}“ teilen{geteilt ? `, ${geteilt} offen` : geteilt === 0 ? ', ist geteilt' : ''}" title={offline ? NUR_ONLINE : geteilt === undefined ? 'Teilen' : 'Geteilt'}><Symbol name="teilen" />{#if geteilt}<span class="zahl">{geteilt}</span>{/if}</button>
+					<button onclick={() => dialogOeffnen('umbenennen', p)} disabled={offline} aria-label="„{name(p)}“ umbenennen" title={offline ? NUR_ONLINE : 'Umbenennen'}><Symbol name="stift" /></button>
+					<button onclick={() => dialogOeffnen('loeschen', p)} disabled={offline} aria-label="„{name(p)}“ löschen" title={offline ? NUR_ONLINE : 'Löschen'}><Symbol name="eimer" /></button>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+	{#each o.unter as u (u.pfad)}
+		<!-- Beim Suchen sind alle Treffer zu sehen, egal was zugeklappt ist. -->
+		{const offen = $derived(!!suche || !zugeklappt.includes(u.pfad))}
+		<h2 class={{ aktiv: !offen && pfad?.startsWith(`${u.pfad}/`) }}>
+			<button aria-expanded={offen} disabled={!!suche} title={u.pfad} onclick={() => klappen(u.pfad)}><Symbol name="klappen" />{u.name}</button>
+		</h2>
+		{#if offen}<div class="unter">{@render inhalt(u)}</div>{/if}
+	{/each}
+{/snippet}
+
 <!-- Beim Drehen des Handys kann aus dem Menü eine Knopfreihe werden. -->
 <svelte:window onresize={() => mehr?.hidePopover()} />
 
@@ -537,35 +628,14 @@
 			<button class="haupt" onclick={() => dialogOeffnen('neu')}>Neu</button>
 		</div>
 		<div class="liste" bind:this={listenfeld} tabindex="-1">
-			{#each gruppen as [ordner, eintraege] (ordner)}
-				{#if ordner}<h2>{ordner}</h2>{/if}
-				<ul>
-					{#each eintraege as p (p)}
-						<li>
-							<a href={adresse(p)} aria-current={p === pfad ? 'page' : undefined} onclick={() => (leiste = false)}>{name(p)}</a>
-							<button onclick={() => dialogOeffnen('umbenennen', p)} disabled={offline} aria-label="„{name(p)}“ umbenennen" title={offline ? NUR_ONLINE : 'Umbenennen'}><Symbol name="stift" /></button>
-							<button onclick={() => dialogOeffnen('loeschen', p)} disabled={offline} aria-label="„{name(p)}“ löschen" title={offline ? NUR_ONLINE : 'Löschen'}><Symbol name="eimer" /></button>
-						</li>
-					{/each}
-				</ul>
-			{:else}
-				<p class="leer">{filter ? 'Keine Notiz mit diesem Namen.' : 'Noch keine Notizen.'}</p>
-			{/each}
+			{#if treffer.length}{@render inhalt(wurzel)}
+			{:else}<p class="leer">{suche ? 'Keine Notiz mit diesem Namen.' : 'Noch keine Notizen.'}</p>{/if}
 		</div>
 		<div class="navfuss">
 			<button class="sync" onclick={abgleichen} disabled={sync?.zustand === 'laeuft' && !offline} title="Jetzt abgleichen">
 				<span class="punkt {offline ? '' : sync?.zustand}"></span>{syncText || 'Abgleichen'}
 			</button>
-			<button class="farbe" onclick={farbwechsel} aria-label={dunkel ? 'Zu hellem Design wechseln' : 'Zu dunklem Design wechseln'} title={dunkel ? 'Dunkles Design ist an' : 'Helles Design ist an'}>
-				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-					{#if dunkel}
-						<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z" />
-					{:else}
-						<circle cx="12" cy="12" r="4.2" />
-						<path d="M12 2v2.2M12 19.8V22M2 12h2.2M19.8 12H22M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6" />
-					{/if}
-				</svg>
-			</button>
+			<Farbschalter {dunkel} beiWechsel={farbwechsel} />
 			<form method="POST" action="/logout" onsubmit={abmelden}><button>Abmelden</button></form>
 		</div>
 	</nav>
@@ -619,6 +689,15 @@
 				<button onclick={abgleichen}>Nochmal versuchen</button>
 			</div>
 		{/if}
+		{#if vorschlaege.length && vertagt !== JSON.stringify(vorschlaege)}
+			<div class="meldung" role="status">
+				<p>
+					Gäste schlagen Änderungen vor:
+					{#each vorschlaege as [p] (p)}<button onclick={() => vorschlagAnsehen(p)}>{name(p)} ansehen</button>{' '}{/each}
+				</p>
+				<button onclick={() => (vertagt = JSON.stringify(vorschlaege))}>Später</button>
+			</div>
+		{/if}
 		{#if sync?.konflikte.length}
 			<div class="meldung" role="status">
 				<p>
@@ -645,6 +724,8 @@
 </div>
 
 <Vorlagen bind:this={vorlagen} beiUebernahme={textUebernehmen} />
+<Teilen bind:this={teilen} beiAenderung={serverNeuLesen} beiVorschlag={(id, nr) => vorschlag?.oeffnen(id, nr)} />
+<Vorschlag bind:this={vorschlag} {dunkel} vorher={speichern} beiEntscheidung={entschieden} />
 
 <dialog bind:this={dialog} aria-labelledby="dialogtitel">
 	<form onsubmit={dialogAusfuehren}>
@@ -652,7 +733,7 @@
 			{dialogArt === 'neu' ? 'Neue Notiz' : dialogArt === 'umbenennen' ? 'Notiz umbenennen' : 'Notiz löschen?'}
 		</h2>
 		{#if dialogArt === 'loeschen'}
-			<p>„{dialogPfad.replace(/\.md$/i, '')}“ verschwindet aus der Liste. Bilder, die nur hier vorkommen, werden mitgelöscht. In der Git-Historie bleibt alles erhalten.</p>
+			<p>„{dialogPfad.replace(/\.md$/i, '')}“ verschwindet aus der Liste. Bilder, die nur hier vorkommen, werden mitgelöscht. {#if sync?.geteilt[dialogPfad] !== undefined}Freigabelinks enden damit. {/if}In der Git-Historie bleibt alles erhalten.</p>
 		{:else}
 			<label for="dialogname">Name, mit / für Ordner</label>
 			<input id="dialogname" bind:value={dialogName} placeholder="Ordner/Name" required autocomplete="off" />
@@ -699,12 +780,6 @@
 		flex: 1 0 100%;
 		text-align: left;
 	}
-	.farbe {
-		display: inline-grid;
-		place-items: center;
-		width: 2.5rem;
-		padding: 0;
-	}
 	.punkt {
 		display: inline-block;
 		width: 0.6rem;
@@ -725,9 +800,43 @@
 		padding: 0 var(--space-3) var(--space-4);
 	}
 	.liste h2 {
-		margin: var(--space-4) var(--space-2) var(--space-1);
-		font-size: 0.875rem;
+		margin: var(--space-1) 0 0;
+		font-size: 0.9rem;
 		color: var(--color-muted);
+	}
+	.liste h2.aktiv {
+		color: var(--color-primary);
+	}
+	.liste h2 button {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		width: 100%;
+		padding: var(--space-1) var(--space-2) var(--space-1) 0;
+		border-color: transparent;
+		background: none;
+		text-align: left;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.liste h2 button:hover:not(:disabled) {
+		border-color: transparent;
+		background: var(--color-bg);
+	}
+	.liste h2 button:disabled {
+		opacity: 1;
+	}
+	.liste h2 :global(svg) {
+		transition: transform 0.12s;
+	}
+	.liste h2 [aria-expanded='true'] :global(svg) {
+		transform: rotate(90deg);
+	}
+	/* Der Strich führt vom Pfeil des Ordners nach unten. */
+	.unter {
+		margin-left: 0.6rem;
+		padding-left: var(--space-2);
+		border-left: 1px solid var(--color-border);
 	}
 	.liste ul {
 		list-style: none;
@@ -758,7 +867,7 @@
 		color: var(--color-primary);
 		font-weight: 700;
 	}
-	.liste button {
+	.liste li button {
 		display: grid;
 		place-items: center;
 		flex: none;
@@ -769,22 +878,43 @@
 		background: none;
 		color: var(--color-muted);
 	}
-	.liste button:hover:not(:disabled) {
+	.liste li button:hover:not(:disabled) {
 		border-color: transparent;
 		color: var(--color-primary);
 	}
-	.liste button:last-child:hover:not(:disabled) {
+	.liste li button:last-child:hover:not(:disabled) {
 		color: var(--color-danger);
+	}
+	.liste .teilen {
+		position: relative;
+	}
+	.liste .geteilt {
+		color: var(--color-link);
+	}
+	.zahl {
+		position: absolute;
+		top: 0;
+		right: 0;
+		min-width: 1.1rem;
+		border-radius: 1rem;
+		background: var(--color-primary);
+		color: var(--color-on-primary);
+		font-size: 0.75rem;
+		font-weight: 700;
+		line-height: 1.1rem;
 	}
 	/* Mit der Maus reicht es, wenn die Knöpfe an der Zeile erscheinen, um die es geht. */
 	@media (hover: hover) and (min-width: 801px) {
-		.liste li:not(:hover, :focus-within, :has([aria-current])) button {
+		.liste li:not(:hover, :focus-within, :has([aria-current])) button:not(.geteilt) {
 			opacity: 0;
 		}
 	}
 	@media (hover: none), (max-width: 800px) {
-		.liste button {
+		.liste li button {
 			width: 2.75rem;
+			min-height: 2.75rem;
+		}
+		.liste h2 button {
 			min-height: 2.75rem;
 		}
 	}
@@ -1043,7 +1173,8 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		nav {
+		nav,
+		.liste h2 :global(svg) {
 			transition: none;
 		}
 	}

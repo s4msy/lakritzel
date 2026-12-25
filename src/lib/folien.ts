@@ -32,7 +32,7 @@ function fussnotentexte(zeilen: string[]) {
 }
 
 /** Liest `<!-- .slide: data-background="…" -->`, die Schreibweise von HedgeDoc. */
-function hintergrund(angaben: string, pfad: string): Pick<Folie, 'farbe' | 'bild'> {
+function hintergrund(angaben: string, pfad: string, dateien: string): Pick<Folie, 'farbe' | 'bild'> {
 	const wert = (name: string) => new RegExp(`data-background${name}=["']([^"']+)["']`).exec(angaben)?.[1].trim();
 	const allgemein = wert('');
 	const farbe = wert('-color') ?? (allgemein && /^(?:#[\da-f]{3,8}|[a-z]+|(?:rgb|hsl)a?\([\d\s.,%/]+\))$/i.test(allgemein) ? allgemein : undefined);
@@ -40,7 +40,7 @@ function hintergrund(angaben: string, pfad: string): Pick<Folie, 'farbe' | 'bild
 	const lokal = bild && relativ(pfad, bild);
 	return {
 		farbe: farbe ?? null,
-		bild: !bild ? null : lokal != null ? `/files/${alsUrl(lokal)}` : /^https:/i.test(bild) && URL.canParse(bild) ? new URL(bild).href : null
+		bild: !bild ? null : lokal != null ? `${dateien}${alsUrl(lokal)}` : /^https:/i.test(bild) && URL.canParse(bild) ? new URL(bild).href : null
 	};
 }
 
@@ -48,7 +48,7 @@ function hintergrund(angaben: string, pfad: string): Pick<Folie, 'farbe' | 'bild
  * Teilt eine Notiz in Folien. `---` beginnt eine neue Folie, `----` ebenso (in HedgeDoc die Folie darunter).
  * Notizen ohne Trennlinien werden an den Überschriften der ersten beiden Ebenen geteilt.
  */
-export function folien(text: string, pfad: string): Folie[] {
+export function folien(text: string, pfad: string, dateien = '/files/'): Folie[] {
 	const kopf = KOPF.exec(text);
 	const zeilen = text.slice(kopf?.[0].length ?? 0).replace(/\r\n?/g, '\n').split('\n');
 	const kopftext = kopf?.[1] ?? '';
@@ -89,7 +89,7 @@ export function folien(text: string, pfad: string): Folie[] {
 	}
 
 	for (const stueck of stuecke) {
-		const umgebung = () => ({ pfad, folie: true, references: verweise });
+		const umgebung = () => ({ pfad, dateien, folie: true, references: verweise });
 		const setze = (z: string[]) => {
 			let quelle = z.join('\n');
 			for (const [name, inhalt] of fussnoten) {
@@ -124,7 +124,7 @@ export function folien(text: string, pfad: string): Folie[] {
 			const n = setze([absatz.z.replace(NOTIZ, ''), ...stueck.slice(ende + 1)]);
 			notizen = md.renderer.render(n.tokens, md.options, n.e).trim();
 		}
-		const grund = hintergrund(angaben, pfad);
+		const grund = hintergrund(angaben, pfad, dateien);
 		if (!html && !notizen && !grund.farbe && !grund.bild) continue;
 
 		const bloecke = tokens.filter((t) => t.level === 0 && t.nesting >= 0 && t.type !== 'kommentar');

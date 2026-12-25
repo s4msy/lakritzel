@@ -10,6 +10,12 @@ export interface SyncStatus {
 	konflikte: string[];
 }
 
+/** Was die Oberfläche regelmäßig erfragt */
+export interface Serverstand extends SyncStatus {
+	/** Geteilte Notizen und wie viele Gäste dort auf eine Antwort warten */
+	geteilt: Record<string, number>;
+}
+
 export interface Fassung {
 	inhalt: string;
 	hash: string;
@@ -53,4 +59,73 @@ export interface Vorlage {
 	eingebaut: boolean;
 	/** Gesetzt, wenn die Vorlage von einer Git-Adresse stammt */
 	git: { url: string; commit: string } | null;
+}
+
+/** Was ein Freigabelink erlaubt */
+export type Recht = 'lesen' | 'praesentieren' | 'schreiben';
+
+/** Antwort des Besitzers auf die Änderungen eines Gastes */
+export interface Bescheid {
+	art: 'angenommen' | 'abgelehnt';
+	/** Bis zu diesem Sync des Gastes reicht die Entscheidung. */
+	bis: string;
+	am: string;
+}
+
+/** Ein Freigabelink, wie ihn der Besitzer sieht */
+export interface Freigabe {
+	id: string;
+	token: string;
+	recht: Recht;
+	bis: string | null;
+	abgelaufen: boolean;
+	gaeste: { nr: number; name: string; gesendet: string; offen: boolean }[];
+}
+
+/** Änderungen eines Gastes, gerechnet auf den aktuellen Stand der Notiz */
+export interface Vorschlag {
+	name: string;
+	pfad: string;
+	gesendet: string;
+	alt: Fassung;
+	neu: Fassung;
+	/** Beide haben dieselbe Stelle geändert. */
+	ueberschneidung: boolean;
+	/** Dateien aus dem Repo, die die Notiz erst durch den Vorschlag einbindet */
+	dateien: string[];
+}
+
+/** Die geteilte Notiz, wie ein Gast sie bekommt */
+export interface Gastnotiz {
+	titel: string;
+	recht: Recht;
+	bis: string | null;
+	hash: string;
+	/** Fehlt, wenn der Gast diese Fassung schon hat. */
+	inhalt?: string;
+	bescheid: Bescheid | null;
+}
+
+export interface GastSync {
+	schluessel: string;
+	name: string;
+	text: string;
+	/** Fassung des Besitzers, auf der ein neuer Gast aufbaut */
+	basis: string;
+	/** Zahl der Syncs, deren Antwort angekommen ist */
+	runde: number;
+	versuch: string;
+	/** Frühere Versuche, auf die keine Antwort kam */
+	offene: string[];
+}
+
+export interface GastSyncErgebnis {
+	runde: number;
+	/** Aktueller Stand des Besitzers */
+	basis: Fassung;
+	/** Derselbe Stand mit den Änderungen des Gastes */
+	text: string;
+	ueberschneidung: boolean;
+	zeit: string;
+	bescheid: Bescheid | null;
 }

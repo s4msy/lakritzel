@@ -26,6 +26,12 @@ export function dunkelheit() {
 	return {
 		get an() {
 			return dunkel;
+		},
+		wechseln() {
+			dunkel = !dunkel;
+			const t = dunkel ? 'dark' : 'light';
+			document.documentElement.dataset.theme = t;
+			localStorage.setItem('theme', t);
 		}
 	};
 }

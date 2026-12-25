@@ -7,6 +7,7 @@
 		beiAuftrag,
 		beiDialog,
 		praesentation,
+		bilder = true,
 		beiPraesentation,
 		beiAngaben
 	}: {
@@ -15,6 +16,8 @@
 		beiAuftrag: (a: Auftrag) => void;
 		beiDialog: (art: Dialogart) => void;
 		praesentation: boolean;
+		/** Lassen sich Bilder hochladen? */
+		bilder?: boolean;
 		beiPraesentation: () => void;
 		beiAngaben: () => void;
 	} = $props();
@@ -61,7 +64,7 @@
 			name: 'Einfügen',
 			knoepfe: [
 				{ name: 'Link', tasten: strg('K'), symbol: 'M10 14a4 4 0 0 0 5.7 0l3.5-3.500a4 4 0 0 0-5.7-5.700L12 6.300M14 10a4 4 0 0 0-5.7 0l-3.5 3.500a4 4 0 0 0 5.7 5.700l1.5-1.5', an: !!lage?.verweis, tu: () => beiDialog('verweis') },
-				{ name: 'Bild hochladen', symbol: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.5 9h.01', tu: () => beiDialog('bild') },
+				...(bilder ? [{ name: 'Bild hochladen', symbol: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.5 9h.01', tu: () => beiDialog('bild') }] : []),
 				{ name: 'Tabelle', symbol: 'M3 5h18v14H3zM3 10h18M3 14.500h18M9 5v14M15 5v14', aus: lage?.tabelle, tu: () => beiDialog('tabelle') },
 				{ name: 'Formel', symbol: 'M18 5H6l6 7-6 7h12', tu: () => beiDialog('formel') },
 				{ name: 'Diagramm', symbol: 'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4', tu: () => beiDialog('diagramm') },

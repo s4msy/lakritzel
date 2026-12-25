@@ -4,7 +4,9 @@ import {
 } from '$app/env/private';
 import { Ablage } from './ablage.ts';
 import { Exporter } from './export.ts';
+import { Freigaben } from './freigaben.ts';
 import { Vorlagen } from './vorlagen.ts';
+import type { Serverstand } from '#lib/typen.ts';
 
 const daten = path.resolve(DATA_DIR);
 
@@ -22,9 +24,17 @@ export const vorlagen = new Vorlagen(path.resolve(TEMPLATE_DIR), path.join(daten
 
 export const exporter = new Exporter(ablage, vorlagen, path.join(daten, 'export'), path.resolve(SATZ_SOCKET));
 
+export const freigaben = new Freigaben(path.join(daten, 'freigaben'), ablage);
+
+export const serverstand = (): Serverstand => ({ ...ablage.status, geteilt: freigaben.uebersicht() });
+
 export async function starten() {
 	await ablage.starten();
+	await freigaben.starten();
 	// Nicht abwarten: Die App soll auch ohne erreichbaren Git-Server hochfahren.
 	void ablage.abgleichen();
-	setInterval(() => void ablage.abgleichen(), SYNC_MINUTES * 60_000).unref();
+	setInterval(async () => {
+		// Nur nach einem sauberen Abgleich steht fest, welche Notizen es nicht mehr gibt.
+		if ((await ablage.abgleichen()).zustand === 'aktuell') await freigaben.aufraeumen().catch((e) => console.error('Aufräumen der Freigaben:', e));
+	}, SYNC_MINUTES * 60_000).unref();
 }

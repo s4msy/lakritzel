@@ -8,9 +8,23 @@ interface Stand {
 	schwarz: boolean;
 }
 
+/** Liefert die Folien. Null: Seit dem letzten Mal hat sich nichts geändert. */
+export type Folienquelle = () => Promise<Folie[] | null>;
+
+/** Folien einer Notiz, die auf diesem Gerät liegt. */
+export function ausNotiz(pfad: string): Folienquelle {
+	const abgleich = new Abgleich(new Lager());
+	let zuletzt: string | null = null;
+	return async () => {
+		const inhalt = textVon(await abgleich.lesen(pfad));
+		if (inhalt === zuletzt) return null;
+		zuletzt = inhalt;
+		return folien(inhalt, pfad);
+	};
+}
+
 /** Stand eines Vortrags. Alle Fenster mit derselben Notiz blättern gemeinsam. */
 export class Vortrag {
-	readonly pfad: string;
 	folien = $state.raw<Folie[]>([]);
 	i = $state(0);
 	schritt = $state(0);
@@ -21,14 +35,14 @@ export class Vortrag {
 	readonly folie = $derived(this.folien[this.i]);
 	readonly naechste = $derived(this.folien[this.i + 1]);
 
-	#inhalt: string | null = null;
-	#abgleich = new Abgleich(new Lager());
+	#quelle: Folienquelle;
 	#kanal: BroadcastChannel;
 
-	constructor(pfad: string, start = 0) {
-		this.pfad = pfad;
+	/** `kanal` verbindet die Fenster desselben Vortrags. */
+	constructor(kanal: string, quelle: Folienquelle, start = 0) {
+		this.#quelle = quelle;
 		this.i = start;
-		this.#kanal = new BroadcastChannel(`vortrag:${pfad}`);
+		this.#kanal = new BroadcastChannel(`vortrag:${kanal}`);
 		this.#kanal.onmessage = ({ data }: MessageEvent<Stand | 'wo?'>) => {
 			if (data === 'wo?') this.#senden();
 			else this.#setze(data);
@@ -37,11 +51,10 @@ export class Vortrag {
 
 	async laden() {
 		try {
-			const inhalt = textVon(await this.#abgleich.lesen(this.pfad));
+			const neue = await this.#quelle();
 			this.fehler = null;
-			if (inhalt === this.#inhalt) return;
-			this.#inhalt = inhalt;
-			this.folien = folien(inhalt, this.pfad);
+			if (!neue) return;
+			this.folien = neue;
 			this.#setze(this);
 			// Ein neues Fenster übernimmt den Stand der schon offenen.
 			if (!this.geladen) this.#kanal.postMessage('wo?');

@@ -42,7 +42,7 @@ Das alte Volume bleibt als Sicherung liegen, bis du es mit `docker volume rm` l�
 - **PDF und TeX:** entstehen im Hintergrund nach dem Speichern. „PDF ✓“ heißt: aktuell.
 - **Diagramme:** Mermaid kommt als Vektorgrafik ins PDF, gezeichnet mit derselben Mermaid-Version wie im Editor. Enthält ein Diagramm einen Fehler, steht sein Quelltext im PDF und eine Meldung sagt, warum. „TeX“ liefert bei Notizen mit Diagrammen ein ZIP.
 - **Satzdienst:** Pandoc, LaTeX und ein Chromium für Diagramme laufen im eigenen Container `lakritzel-satz`, ohne Netz, ohne `.env` und ohne Zugriff auf die Notizen. Er bekommt nur die Notiz und die Dateien, die sie einbindet: Bilder (PNG, JPG, PDF), `.tex`, `.sty`, `.cls`, `.bib`, `.csv`, `.lua` und Schriften, jeweils aus dem Repo.
-- **Daten:** Volume `lakritzel_daten`, darin `notizen/` (Git-Arbeitskopie) und `export/` (jederzeit neu erzeugbar).
+- **Daten:** Volume `lakritzel_daten`, darin `notizen/` (Git-Arbeitskopie), `freigaben/` (Links und Vorschläge von Gästen) und `export/` (jederzeit neu erzeugbar).
 
 Eine einzelne `# Überschrift` ganz oben wird zum Dokumenttitel. Alles Weitere regelt der Kopfbereich der Notiz, zum Beispiel:
 
@@ -65,7 +65,7 @@ fontsize: 12pt
 | Beides | Markdown links, Kritzeln rechts. Beide Seiten sind bearbeitbar und folgen einander. |
 | Markdown | Nur der Quelltext |
 
-Umbenennen (Stift) und Löschen (Mülleimer) stehen in der Notizliste neben jeder Notiz, mit der Maus erscheinen sie beim Überfahren. Am Handy stecken Präsentieren, Vorlage, PDF und TeX im Menü ⋮ oben rechts.
+Teilen, Umbenennen (Stift) und Löschen (Mülleimer) stehen in der Notizliste neben jeder Notiz, mit der Maus erscheinen sie beim Überfahren. Ordner lassen sich dort mit einem Klick auf ihren Namen auf- und zuklappen, das merkt sich jedes Gerät für sich. Beim Öffnen einer Notiz klappt ihr Ordner auf, beim Suchen erscheinen alle Treffer. Am Handy stecken Präsentieren, Vorlage, PDF und TeX im Menü ⋮ oben rechts.
 
 In „Beides“ rollen beide Seiten gemeinsam, egal auf welcher du scrollst. Die Werkzeugleiste wirkt dort, wo zuletzt geschrieben wurde. In Tabellen, Links, Formeln und Codeblöcken erscheinen unten passende Werkzeuge. Links öffnen sich mit Strg+Klick. Wer Markdown kennt, tippt es im Kritzeln einfach: `# `, `- `, `[ ] `, `**fett**` und `$x^2$` werden sofort umgesetzt.
 
@@ -84,6 +84,25 @@ Nach der ersten Anmeldung liegen alle Notizen auch auf dem Gerät. Lakritzel sta
 - **Bilder** sind ohne Netz zu sehen, wenn sie auf diesem Gerät schon einmal angezeigt wurden.
 - **Anderswo gelöscht oder umbenannt:** Hast du dieselbe Notiz unterwegs bearbeitet, taucht sie unter dem alten Namen wieder auf. So geht dein Text nicht verloren.
 - **Auf dem Gerät** liegen die Notizen unverschlüsselt im Speicher des Browsers und lassen sich ohne Netz auch ohne Anmeldung lesen. „Abmelden“ entfernt sie. Wer im Browser die Websitedaten löscht, verliert, was noch nicht übertragen war.
+
+## Teilen mit Gästen
+
+Das Teilen-Symbol neben einer Notiz erstellt einen Link, den Gäste ohne Konto öffnen. Er zeigt nur diese eine Notiz mit ihren Bildern, gilt 30 Tage (einstellbar) und lässt sich jederzeit beenden.
+
+| Link | Gäste können |
+|---|---|
+| Mitschreiben | Lesen, schreiben und Änderungen vorschlagen |
+| Lesen | Den aktuellen Stand sehen |
+| Präsentation ansehen | Nur die Folien sehen, ohne Sprechernotizen (bei `type: slide`) |
+
+- **Sync:** Was Gäste schreiben, bleibt in ihrem Browser, bis sie auf Sync drücken. Das schickt ihre Änderungen und holt den aktuellen Stand. Vorschläge sammeln sich, bis du entscheidest.
+- **Änderungen:** Der Knopf ± neben Sync hebt hervor, was der Gast geändert hat und was von dir neu ist.
+- **Annehmen:** Ein Hinweis über der Notiz und eine Zahl am Teilen-Symbol zeigen wartende Vorschläge. Erst beim Annehmen entsteht ein Commit, mit „Anna (Gast)“ als Autor, hochgeladen über deinen Zugang. Den Namen gibt der Gast selbst ein, er ist nicht geprüft.
+- **Ablehnen:** Deine Notiz bleibt, wie sie ist. Beim Gast verschwinden die Änderungen mit dem nächsten Sync, vorher kann er seine Fassung herunterladen.
+- **Dieselbe Stelle geändert:** Der Vorschlag zeigt dort die Fassung des Gastes und deine als entfernt. Du entscheidest.
+- **Grenzen:** Gäste können keine Bilder einfügen. Umbenennen in Lakritzel nimmt den Link mit, Löschen beendet ihn. Wird die Datei direkt in Git umbenannt, endet der Link.
+
+Links und Vorschläge liegen im Volume unter `freigaben/`, nicht im Notiz-Repo.
 
 ## Vorlagen für das PDF
 
@@ -138,7 +157,7 @@ Folien aus HedgeDoc laufen weiter:
 - Bilder, die nur verlinkt sind (`https://…`), kommen nicht ins PDF. Selbst ins Repo gelegte SVG- und WebP-Dateien ebenso wenig.
 - Tabellen: keine verbundenen Zellen und keine Absätze in Zellen, das kennt Markdown nicht. Ebenso fehlen Schriftart, Schriftgröße, Farbe und Unterstreichen.
 - Kein PMD-Export.
-- Ein Konto.
+- Ein Konto. Andere schreiben als Gast über einen Link mit.
 
 ## Entwickeln
 

@@ -51,7 +51,7 @@ export class Ablage {
 		return this.#status;
 	}
 
-	#git(args: string[], netz = false): Promise<Buffer> {
+	#git(args: string[], netz = false, umgebung: NodeJS.ProcessEnv = {}): Promise<Buffer> {
 		const o = this.#o;
 		const konfig = [
 			'safe.directory=*',
@@ -66,7 +66,7 @@ export class Ablage {
 			konfig.push('credential.helper=');
 			konfig.push('credential.helper=!f() { echo "username=$NOTIZ_USER"; echo "password=$NOTIZ_TOKEN"; }; f');
 		}
-		const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' };
+		const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', ...umgebung };
 		if (netz) Object.assign(env, { NOTIZ_USER: o.benutzer || 'git', NOTIZ_TOKEN: o.token });
 		return new Promise((ok, fehler) => {
 			execFile(
@@ -286,7 +286,7 @@ export class Ablage {
 	}
 
 	/** Führt zwei Fassungen zeilenweise zusammen, so wie Git es täte. `null` heißt: Sie widersprechen sich. */
-	async #verschmelzen(da: string, basis: string, neu: string): Promise<string | null> {
+	async #verschmelzen(da: string, basis: string, neu: string, ...optionen: string[]): Promise<string | null> {
 		const temp = await mkdtemp(path.join(tmpdir(), 'lakritzel-'));
 		try {
 			const dateien = await Promise.all(
@@ -296,12 +296,65 @@ export class Ablage {
 					return datei;
 				})
 			);
-			return (await this.#git(['merge-file', '-p', '-q', ...dateien])).toString();
+			return (await this.#git(['merge-file', '-p', '-q', ...optionen, ...dateien])).toString();
 		} catch {
 			return null;
 		} finally {
 			await rm(temp, { recursive: true, force: true });
 		}
+	}
+
+	/**
+	 * Arbeitet den Text eines Gastes in den eigenen Stand ein: erst zeilenweise, dann Wort für Wort.
+	 * Haben beide dieselbe Stelle geändert, gilt dort die Fassung des Gastes. Entschieden wird erst beim Annehmen.
+	 */
+	async einarbeiten(eigen: string, basis: string, gast: string): Promise<{ text: string; ueberschneidung: boolean }> {
+		if (gast === basis || gast === eigen) return { text: eigen, ueberschneidung: false };
+		if (eigen === basis) return { text: gast, ueberschneidung: false };
+		// Ohne Umbruch am Ende klebt Git die letzten Zeilen aneinander.
+		const mit = (s: string) => (s.endsWith('\n') ? s : `${s}\n`);
+		const drei = [mit(eigen), mit(basis), mit(gast)] as const;
+		const umbruch = (eigen.endsWith('\n') === basis.endsWith('\n') ? gast : eigen).endsWith('\n');
+		const fertig = (s: string) => (umbruch ? s : s.replace(/\n$/, ''));
+
+		const zeilen = await this.#verschmelzen(...drei);
+		if (zeilen !== null) return { text: fertig(zeilen), ueberschneidung: false };
+		// Je Zeile ein Wort samt Leerraum dahinter. So gelten direkt benachbarte Wörter weiter als dieselbe Stelle.
+		const [a, b, c] = drei.map((s) =>
+			(s.match(/\n|\S+[^\S\n]*|[^\S\n]+/g) ?? []).map((w) => `${w === '\n' ? '\\n' : `.${w}`}\n`).join('')
+		);
+		const worte = await this.#verschmelzen(a, b, c);
+		if (worte !== null) {
+			const text = worte.split('\n').slice(0, -1).map((w) => (w === '\\n' ? '\n' : w.slice(1))).join('');
+			return { text: fertig(text), ueberschneidung: false };
+		}
+		const vorrang = await this.#verschmelzen(...drei, '--theirs');
+		return { text: vorrang === null ? gast : fertig(vorrang), ueberschneidung: true };
+	}
+
+	/**
+	 * Schreibt den angenommenen Text eines Gastes als eigenen Commit mit dem Gast als Autor.
+	 * `erwartet` ist der Hash der Fassung, zu der die Zustimmung gegeben wurde.
+	 */
+	vorschlagUebernehmen(rel: string, neu: string, erwartet: string, autor: { name: string; email: string }): Promise<void> {
+		return this.#dateien(async () => {
+			const p = pruefeNotizPfad(rel);
+			const da = await this.lesen(p);
+			if (da.hash !== erwartet) throw new Belegt('Die Notiz hat sich gerade geändert. Sieh dir den Vorschlag bitte noch einmal an.');
+			// Eigenes zuerst, damit unter dem Namen des Gastes nur dessen Änderungen stehen.
+			await this.#commit();
+			await this.#schreiben(p, neu);
+			try {
+				await this.#git(['add', '--', `:(literal)${p}`]);
+				await this.#git(['commit', '-q', '-m', `Notiz: ${p}`, '-m', `Vorschlag von ${autor.name}, in Lakritzel angenommen`], false, {
+					GIT_AUTHOR_NAME: autor.name,
+					GIT_AUTHOR_EMAIL: autor.email
+				});
+			} catch (e) {
+				await this.#schreiben(p, da.inhalt);
+				throw e;
+			}
+		});
 	}
 
 	#merkeKonflikt(p: string) {

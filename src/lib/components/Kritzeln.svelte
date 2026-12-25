@@ -4,10 +4,14 @@
 	import { befehl, lage, type Auftrag, type Lage } from '#lib/kritzeln/befehle.ts';
 	import { Kritzelblatt } from '#lib/kritzeln/editor.ts';
 	import { ANGABEN, feldwerte } from '#lib/kopfbereich.ts';
+	import type { Vergleich } from '#lib/vergleich.ts';
 
 	let {
 		pfad,
 		dunkel,
+		dateien = '/files/',
+		nurLesen = false,
+		vergleich = null,
 		beiAenderung,
 		beiLage,
 		beiSpeichern,
@@ -21,16 +25,19 @@
 	}: {
 		pfad: string;
 		dunkel: boolean;
-		beiAenderung: (text: string) => void;
-		beiLage: (l: Lage) => void;
-		beiSpeichern: () => void;
-		beiVerweis: () => void;
-		beiBearbeiten: () => void;
-		beiOeffnen: (ziel: { url: string; notiz: boolean }) => void;
-		beiFokus: () => void;
-		beiScroll: (zeile: number) => void;
-		beiBildern: (bilder: File[]) => void;
-		beiAngaben: () => void;
+		dateien?: string;
+		nurLesen?: boolean;
+		vergleich?: Vergleich | null;
+		beiAenderung?: (text: string) => void;
+		beiLage?: (l: Lage) => void;
+		beiSpeichern?: () => void;
+		beiVerweis?: () => void;
+		beiBearbeiten?: () => void;
+		beiOeffnen?: (ziel: { url: string; notiz: boolean }) => void;
+		beiFokus?: () => void;
+		beiScroll?: (zeile: number) => void;
+		beiBildern?: (bilder: File[]) => void;
+		beiAngaben?: () => void;
 	} = $props();
 
 	let halter: HTMLDivElement;
@@ -47,17 +54,18 @@
 	onMount(() => {
 		blatt = new Kritzelblatt(
 			halter,
-			{ pfad: () => pfad, dunkel: () => dunkel },
+			{ pfad: () => pfad, dunkel: () => dunkel, dateien: () => dateien },
 			{
-				beiAenderung: (t) => beiAenderung(t),
-				beiLage: (s) => beiLage(lage(s)),
-				beiSpeichern: () => beiSpeichern(),
-				beiVerweis: () => beiVerweis(),
-				beiBearbeiten: () => beiBearbeiten(),
-				beiOeffnen: (z) => beiOeffnen(z),
-				beiFokus: () => beiFokus(),
-				beiBildern: (b) => beiBildern(b)
-			}
+				beiAenderung: (t) => beiAenderung?.(t),
+				beiLage: (s) => beiLage?.(lage(s)),
+				beiSpeichern: () => beiSpeichern?.(),
+				beiVerweis: () => beiVerweis?.(),
+				beiBearbeiten: () => beiBearbeiten?.(),
+				beiOeffnen: (z) => beiOeffnen?.(z),
+				beiFokus: () => beiFokus?.(),
+				beiBildern: (b) => beiBildern?.(b)
+			},
+			nurLesen
 		);
 		return () => blatt?.view.destroy();
 	});
@@ -67,10 +75,12 @@
 		blatt?.neuZeichnen();
 	});
 
+	$effect(() => blatt?.vergleichen(vergleich));
+
 	export function laden(text: string) {
 		kopfLesen(text);
 		blatt?.laden(text);
-		if (blatt) beiLage(lage(blatt.view.state));
+		if (blatt) beiLage?.(lage(blatt.view.state));
 		halter.scrollTo(0, 0);
 	}
 
@@ -97,13 +107,13 @@
 
 	function gerollt() {
 		if (!halter.offsetParent || !blatt) return;
-		beiScroll(halter.scrollTop <= 0 ? 0 : blatt.zeile(halter.getBoundingClientRect().top));
+		beiScroll?.(halter.scrollTop <= 0 ? 0 : blatt.zeile(halter.getBoundingClientRect().top));
 	}
 </script>
 
 <div class="halter" bind:this={halter} onscroll={gerollt}>
 	{#if titel || zeile}
-		<button type="button" class="kopf" title="Titel und Autor ändern" onclick={beiAngaben}>
+		<button type="button" class="kopf" title={nurLesen ? undefined : 'Titel und Autor ändern'} disabled={nurLesen} onclick={beiAngaben}>
 			{#if titel}<span class="dokumenttitel">{titel}</span>{/if}
 			{#if zeile}<span class="zeile">{zeile}</span>{/if}
 		</button>
@@ -136,6 +146,10 @@
 		white-space: normal;
 		overflow-wrap: anywhere;
 		cursor: pointer;
+	}
+	.kopf:disabled {
+		opacity: 1;
+		cursor: default;
 	}
 	.kopf span {
 		display: block;
@@ -314,6 +328,19 @@
 	.halter :global(.ProseMirror sup) {
 		color: var(--color-link);
 		line-height: 0;
+	}
+	.halter :global(.vgl-block) {
+		box-shadow: -0.5rem 0 0 -0.3rem var(--color-code);
+	}
+	.halter :global(.vgl-weg) {
+		user-select: none;
+	}
+	.halter :global(div.vgl-weg) {
+		margin: 0.8em 0;
+	}
+	.halter :global(.vgl-ziel) {
+		color: var(--color-muted);
+		font-size: 0.9em;
 	}
 	.halter :global(.einfuegemarke) {
 		background: var(--color-primary);

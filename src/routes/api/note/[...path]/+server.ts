@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { antwort } from '#lib/server/api.ts';
-import { ablage, exporter } from '#lib/server/dienste.ts';
+import { ablage, exporter, freigaben } from '#lib/server/dienste.ts';
 import type { RequestHandler } from './$types';
 
 const ungueltig = () => json({ meldung: 'Ungültige Anfrage' }, { status: 400 });
@@ -24,6 +24,7 @@ export const PATCH: RequestHandler = async ({ params, request }) => {
 	if (typeof nach !== 'string') return ungueltig();
 	return antwort(async () => {
 		await ablage.umbenennen(params.path, nach);
+		await freigaben.umziehen(params.path, nach);
 		await exporter.verwerfen(params.path);
 		ablage.spaeterAbgleichen(2_000);
 		exporter.spaeterBauen(nach);
@@ -34,6 +35,7 @@ export const PATCH: RequestHandler = async ({ params, request }) => {
 export const DELETE: RequestHandler = ({ params }) =>
 	antwort(async () => {
 		await ablage.loeschen(params.path);
+		await freigaben.entfernen(params.path);
 		await exporter.verwerfen(params.path);
 		ablage.spaeterAbgleichen(2_000);
 		return {};
