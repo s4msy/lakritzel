@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { textfunde } from '#lib/vergleich.ts';
+import { auszug, textfunde } from '#lib/vergleich.ts';
 
 const kurz = (text: string, basis: string, vorher: string | null = null) =>
 	textfunde(text, { basis, vorher }).map((f) => [f.art, f.art === 'weg' ? f.text : text.slice(f.von, f.bis)]);
@@ -22,4 +22,13 @@ test('Aus den Funden lässt sich die alte Fassung wiederherstellen', () => {
 		}
 		expect(aus + neu.slice(stelle)).toBe(alt);
 	}
+});
+
+test('Der Auszug lässt weg, was gleich blieb', () => {
+	const lang = 'wort '.repeat(40);
+	const a = auszug(`Kopf\n${lang}neu ende\nFuß`, `Kopf\n${lang}alt ende\nFuß`);
+	expect(a.map((s) => s.art)).toEqual(['gleich', 'weg', 'neu', 'gleich']);
+	expect(a[0].text).toHaveLength(30);
+	expect(a[3].text).toBe(' ende');
+	expect(auszug('x'.repeat(9000), '')[0].text).toHaveLength(3002);
 });

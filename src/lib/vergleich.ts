@@ -80,3 +80,49 @@ export function textfunde(text: string, { basis, vorher }: Vergleich): Fund[] {
 	}
 	return aus.sort((x, y) => x.von - y.von || x.bis - y.bis);
 }
+
+export interface Stueck {
+	art: 'gleich' | 'neu' | 'weg';
+	text: string;
+}
+
+/** Der neue Text in Stücken, Gelöschtes steht an seiner alten Stelle. */
+export function stuecke(neu: string, alt: string): Stueck[] {
+	const aus: Stueck[] = [];
+	let stelle = 0;
+	for (const f of textfunde(neu, { basis: alt, vorher: null })) {
+		aus.push({ art: 'gleich', text: neu.slice(stelle, f.von) });
+		aus.push(f.art === 'weg' ? { art: 'weg', text: f.text } : { art: 'neu', text: neu.slice(f.von, f.bis) });
+		stelle = f.bis;
+	}
+	return [...aus, { art: 'gleich' as const, text: neu.slice(stelle) }].filter((s) => s.text);
+}
+
+const UMFELD = 30;
+const AUSZUG_MAX = 3000;
+
+/** Nur die geänderten Stellen, mit ein paar Worten darum herum. Lange Auszüge enden mit „…“. */
+export function auszug(neu: string, alt: string): Stueck[] {
+	const alle = stuecke(neu, alt);
+	const aus: Stueck[] = [];
+	let platz = AUSZUG_MAX;
+	for (const [i, { art, text }] of alle.entries()) {
+		let t = text;
+		if (art === 'gleich') {
+			// Nie über die Zeile hinaus, sonst stehen fremde Absätze im Auszug.
+			const nach = i ? /^[^\n]*/.exec(text)![0].slice(0, UMFELD) : '';
+			const vor = i < alle.length - 1 ? /[^\n]*$/.exec(text)![0].slice(-UMFELD) : '';
+			if (nach.length + vor.length < text.length) {
+				const luecke = i && i < alle.length - 1 ? ' …\n' : '';
+				t = `${nach}${luecke}${vor}`;
+			}
+		}
+		if (t.length > platz) {
+			aus.push({ art, text: `${t.slice(0, platz)} …` });
+			break;
+		}
+		platz -= t.length;
+		if (t) aus.push({ art, text: t });
+	}
+	return aus;
+}

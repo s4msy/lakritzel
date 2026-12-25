@@ -1,5 +1,5 @@
 import { ApiFehler, gastApi, ohneVerbindung } from './api.ts';
-import type { Bescheid, Fassung, GastSyncErgebnis, Recht } from './typen.ts';
+import type { Bescheid, Fassung, GastSyncErgebnis, Recht, Verlaufseintrag } from './typen.ts';
 import type { Vergleich } from './vergleich.ts';
 
 /** Was der Browser eines Gastes über die geteilte Notiz behält */
@@ -30,7 +30,8 @@ export class Gastnotiz {
 	name = $state('');
 	text = $state('');
 	bescheid = $state<Bescheid | null>(null);
-	angenommenBis = $state<string | null>(null);
+	/** Eigene Syncs, der neueste zuerst */
+	verlauf = $state.raw<Verlaufseintrag[]>([]);
 	/** Abgelehnter Text, damit er nicht verloren ist */
 	sicherung = $state<string | null>(null);
 	/** Beim letzten Sync hatten beide dieselbe Stelle geändert. */
@@ -127,6 +128,7 @@ export class Gastnotiz {
 			this.titel = n.titel;
 			this.bis = n.bis;
 			this.recht = n.recht;
+			this.verlauf = n.verlauf;
 			if (n.recht === 'praesentieren') return;
 			this.#fern = { inhalt: n.inhalt!, hash: n.hash };
 			if (n.recht === 'schreiben' && !(await this.#belegen())) {
@@ -156,7 +158,6 @@ export class Gastnotiz {
 	}
 
 	#bescheiden(b: Bescheid | null) {
-		if (b?.art === 'angenommen') this.angenommenBis = b.bis;
 		if (!b || b.am === this.#bescheidVon) return;
 		this.#bescheidVon = b.am;
 		this.bescheid = b;
@@ -184,6 +185,7 @@ export class Gastnotiz {
 				this.#vonVorn(n.inhalt);
 				this.#zeigen(n.inhalt);
 			} else {
+				this.verlauf = n.verlauf;
 				this.#bescheiden(n.bescheid);
 				this.merken();
 			}
@@ -250,6 +252,7 @@ export class Gastnotiz {
 	}
 
 	#uebernehmen(r: GastSyncErgebnis) {
+		this.verlauf = r.verlauf;
 		this.#bescheiden(r.bescheid);
 		if (r.basis.inhalt !== this.#basis) this.#vorher = this.#basis;
 		this.#runde = r.runde;

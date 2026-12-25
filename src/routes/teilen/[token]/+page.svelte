@@ -7,6 +7,7 @@
 	import Kritzeln from '#lib/components/Kritzeln.svelte';
 	import Schreibflaeche from '#lib/components/Schreibflaeche.svelte';
 	import Symbol from '#lib/components/Symbol.svelte';
+	import Verlauf from '#lib/components/Verlauf.svelte';
 	import { ANSICHTEN, SCHMAL, type Ansicht } from '#lib/constants.ts';
 	import { dunkelheit } from '#lib/dunkel.svelte.ts';
 	import { Gastnotiz } from '#lib/gastnotiz.svelte.ts';
@@ -21,6 +22,8 @@
 	let blatt = $state<Kritzeln>();
 	let ansicht = $state<Ansicht>('kritzeln');
 	let zeigen = $state(false);
+	/** Am Handy: Ist die linke Spalte ausgeklappt? */
+	let leiste = $state(false);
 	let bereit = $state(false);
 	let hinweis = $state<string | null>(null);
 	let dialog: HTMLDialogElement;
@@ -126,24 +129,26 @@
 		{/if}
 	</main>
 {:else}
-	<div class="app">
+	<div class={['app', { leiste }]}>
 		<nav aria-label="Geteilte Notiz">
 			<h2>Mit dir geteilt</h2>
 			<div class="zeile">
 				<span class="name">{g.titel}</span>
 				{#if schreibt}{@render werkzeuge()}{/if}
 			</div>
+			{#if g.verlauf.length}<Verlauf eintraege={g.verlauf} />{/if}
 			<div class="navfuss">
 				{#if schreibt && g.name}
 					<p>Du schreibst als <strong>{g.name}</strong>. <button class="schlicht" onclick={() => nameFragen()}>Ändern</button></p>
 				{/if}
-				{#if g.angenommenBis}<p>Angenommen bis {zeitpunkt(g.angenommenBis)}.</p>{/if}
 				{#if g.bis}<p>Der Link gilt bis {datum(g.bis)}.</p>{/if}
 				<Farbschalter dunkel={farbe.an} beiWechsel={farbe.wechseln} />
 			</div>
 		</nav>
+		{#if leiste}<button class="schleier" aria-label="Spalte schließen" onclick={() => (leiste = false)}></button>{/if}
 		<main>
 			<header>
+				<button class="menue" aria-label="Verlauf und Angaben zur Notiz" aria-expanded={leiste} onclick={() => (leiste = !leiste)}><Symbol name="menue" /></button>
 				<div class="titel">
 					<h1 title={g.titel}>{g.titel}</h1>
 					<span class="stand" aria-live="polite">{stand}</span>
@@ -233,7 +238,7 @@
 	</div>
 {/if}
 
-<svelte:window onresize={() => ansicht === 'beides' && matchMedia(SCHMAL).matches && (ansicht = 'kritzeln')} />
+<svelte:window onkeydown={(e) => e.key === 'Escape' && (leiste = false)} onresize={() => ansicht === 'beides' && matchMedia(SCHMAL).matches && (ansicht = 'kritzeln')} />
 
 <dialog bind:this={dialog} aria-labelledby="namenstitel">
 	<form onsubmit={nameSetzen}>
@@ -359,7 +364,9 @@
 		color: var(--color-muted);
 		font-size: 0.9rem;
 	}
-	.schmal {
+	.schmal,
+	.menue,
+	.schleier {
 		display: none;
 	}
 	.gruppe {
@@ -450,7 +457,30 @@
 		.app {
 			grid-template-columns: minmax(0, 1fr);
 		}
-		nav,
+		nav {
+			position: fixed;
+			inset: 0 auto 0 0;
+			z-index: 2;
+			width: min(20rem, 85vw);
+			visibility: hidden;
+			transform: translateX(-100%);
+			transition: transform 0.18s, visibility 0.18s;
+		}
+		.leiste nav {
+			visibility: visible;
+			transform: none;
+		}
+		.schleier {
+			display: block;
+			position: fixed;
+			inset: 0;
+			z-index: 1;
+			border: 0;
+			border-radius: 0;
+			background: rgb(30 20 10 / 0.45);
+		}
+		/* Sync und ± stehen hier schon in der Kopfzeile. */
+		nav .zeile :is(.sync, .zeigen),
 		.gruppe .beides,
 		header span:not(.stand) {
 			display: none;
@@ -480,6 +510,11 @@
 			min-height: 2.75rem;
 			padding: 0 var(--space-2);
 		}
+		header .menue {
+			min-width: 2.25rem;
+			padding: 0;
+			border-color: transparent;
+		}
 		header .gruppe .beides {
 			display: none;
 		}
@@ -496,6 +531,9 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
+		nav {
+			transition: none;
+		}
 		.laeuft :global(svg) {
 			animation: none;
 		}

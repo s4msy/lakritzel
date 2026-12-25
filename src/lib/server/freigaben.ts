@@ -3,7 +3,8 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promise
 import path from 'node:path';
 import { folien, type Folie } from '#lib/folien.ts';
 import { relativ } from '#lib/markdown.ts';
-import type { Bescheid, Fassung, Freigabe, Gastnotiz, GastSync, GastSyncErgebnis, Recht, Vorschlag } from '#lib/typen.ts';
+import type { Bescheid, Fassung, Freigabe, Gastnotiz, GastSync, GastSyncErgebnis, Recht, Verlaufseintrag, Vorschlag } from '#lib/typen.ts';
+import { auszug } from '#lib/vergleich.ts';
 import { Belegt, hash, NichtGefunden, type Ablage } from './ablage.ts';
 import { istBild } from './ausliefern.ts';
 import { einbindungen, genannt } from './einbindungen.ts';
@@ -24,6 +25,8 @@ interface Gast {
 	eingang: { versuch: string; text: string } | null;
 	gesendet: string;
 	bescheid: Bescheid | null;
+	/** Fehlt bei Gästen aus der Zeit vor 0.11. */
+	verlauf?: Verlaufseintrag[];
 }
 
 interface Eintrag {
@@ -39,11 +42,15 @@ interface Eintrag {
 const TAG = 86_400_000;
 export const MAX_TEXT = 300_000;
 const MAX_GAESTE = 20;
+const MAX_VERLAUF = 10;
 const RECHTE: Recht[] = ['lesen', 'praesentieren', 'schreiben'];
 /** `.invalid` gehört niemandem. So ordnet Forgejo den Commit keinem Konto zu. */
 const GASTMAIL = 'gast@lakritzel.invalid';
 
 const offen = (g: Gast) => g.basis !== g.kopie;
+/** Alles bisher Offene ist entschieden. */
+const abgehakt = (g: Gast, stand: Verlaufseintrag['stand']) =>
+	(g.verlauf ?? []).map((v) => (v.stand === 'offen' ? { ...v, stand } : v));
 const abgelaufen = (f: Eintrag) => f.bis !== null && Date.parse(f.bis) <= Date.now();
 const titel = (pfad: string) => path.posix.basename(pfad).replace(/\.md$/i, '');
 /** Gäste erfahren nur den Namen der Notiz, nicht die Ordner darüber. */
@@ -211,7 +218,12 @@ export class Freigaben {
 
 	/** Die Fassung des Gastes ist jetzt seine Basis: Angenommenes gilt als bekannt, Abgelehntes fällt beim nächsten Sync weg. */
 	#entschieden(f: Eintrag, g: Gast, art: Bescheid['art']) {
-		return this.#gastSpeichern(f, { ...g, basis: g.kopie, bescheid: { art, bis: g.gesendet, am: new Date().toISOString() } });
+		return this.#gastSpeichern(f, {
+			...g,
+			basis: g.kopie,
+			bescheid: { art, bis: g.gesendet, am: new Date().toISOString() },
+			verlauf: abgehakt(g, art)
+		});
 	}
 
 	/** `alt` und `neu` sind die Hashes, die der Besitzer gesehen hat. Liefert den Pfad der Notiz. */
@@ -245,6 +257,7 @@ export class Freigaben {
 	async ansehen(token: string, schluessel: string | null, bekannt: string | null): Promise<Gastnotiz> {
 		const f = this.#mitToken(token);
 		const n = await this.#notiz(f);
+		const g = f.gaeste.find((x) => x.schluessel === schluessel);
 		const mitText = f.recht !== 'praesentieren' && n.hash !== bekannt;
 		return {
 			titel: titel(f.pfad),
@@ -252,7 +265,8 @@ export class Freigaben {
 			bis: f.bis,
 			hash: n.hash,
 			...(mitText ? { inhalt: n.inhalt } : {}),
-			bescheid: f.gaeste.find((g) => g.schluessel === schluessel)?.bescheid ?? null
+			bescheid: g?.bescheid ?? null,
+			verlauf: g?.verlauf ?? []
 		};
 	}
 
@@ -307,6 +321,11 @@ export class Freigaben {
 			const { text: kopie, ueberschneidung } = await this.#ablage.einarbeiten(eigen.inhalt, g.basis, text);
 			if (kopie.length > MAX_TEXT) throw new PfadFehler('Die Notiz ist zu lang');
 			const zeit = new Date().toISOString();
+			// Verglichen wird mit dem, was ohne neuen Text herausgekommen wäre. So steht nur Eigenes des Gastes im Verlauf.
+			const vorher = text === g.kopie ? kopie : (await this.#ablage.einarbeiten(eigen.inhalt, g.basis, g.kopie)).text;
+			let verlauf = g.verlauf ?? [];
+			if (vorher !== kopie) verlauf = [{ zeit, stand: 'offen' as const, auszug: auszug(kopie, vorher) }, ...verlauf].slice(0, MAX_VERLAUF);
+			if (kopie === eigen.inhalt) verlauf = abgehakt({ ...g, verlauf }, 'erledigt');
 			const neu: Gast = {
 				...g,
 				name,
@@ -315,10 +334,11 @@ export class Freigaben {
 				kopie,
 				eingang: { versuch: e.versuch, text: e.text },
 				// Ein Sync ohne neuen Text verschiebt den Zeitpunkt nicht.
-				gesendet: kopie !== eigen.inhalt && (text !== g.kopie || !g.gesendet) ? zeit : g.gesendet
+				gesendet: kopie !== eigen.inhalt && (text !== g.kopie || !g.gesendet) ? zeit : g.gesendet,
+				verlauf
 			};
 			await this.#gastSpeichern(f, neu);
-			return { runde: neu.runde, basis: eigen, text: kopie, ueberschneidung, zeit, bescheid: neu.bescheid };
+			return { runde: neu.runde, basis: eigen, text: kopie, ueberschneidung, zeit, bescheid: neu.bescheid, verlauf };
 		});
 	}
 }

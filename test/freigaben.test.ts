@@ -194,6 +194,40 @@ test('Links enden, ziehen mit um und überstehen einen Neustart', async () => {
 	await expect(freigaben.ansehen(g.token, null, null)).rejects.toThrow('beendet');
 });
 
+test('Der Verlauf zeigt nur Eigenes, mit dem Stand der Entscheidung, höchstens zehn', async () => {
+	const f = await link();
+	const g = await gast(f.token);
+	const verlauf = async () => (await freigaben.ansehen(f.token, 'Anna-0123456789abcdef', null)).verlauf;
+	const kurz = async () => (await verlauf()).map((v) => [v.stand, v.auszug.filter((s) => s.art === 'neu').map((s) => s.text).join()]);
+	await g.sync();
+	expect(await verlauf()).toEqual([]);
+	g.text = START.replace('Eins', 'Uno');
+	await g.sync(false);
+	await setze(START.replace('Drei', 'Martins'));
+	g.text = g.text.replace('Zwei', 'Due');
+	await g.sync();
+	await g.sync();
+	expect(await kurz()).toEqual([['offen', 'Due'], ['offen', 'Uno']]);
+	await entscheide(f.id, 'angenommen');
+	g.text = g.text.replace('Uno', 'Quatsch');
+	await g.sync();
+	expect(await kurz()).toEqual([['offen', 'Quatsch'], ['angenommen', 'Due'], ['angenommen', 'Uno']]);
+	await entscheide(f.id, 'abgelehnt');
+	await g.sync();
+	expect((await kurz()).map(([s]) => s)).toEqual(['abgelehnt', 'angenommen', 'angenommen']);
+	g.text += 'x';
+	await g.sync();
+	g.text = g.text.slice(0, -1);
+	await g.sync();
+	expect((await kurz()).slice(0, 2).map(([s]) => s)).toEqual(['erledigt', 'erledigt']);
+	for (let i = 0; i < 12; i++) {
+		g.text += `${i}\n`;
+		await g.sync();
+	}
+	expect(await verlauf()).toHaveLength(10);
+	expect((await freigaben.ansehen(f.token, 'Bernd-0123456789abcdef', null)).verlauf).toEqual([]);
+});
+
 test('Namen taugen als Git-Autor', () => {
 	expect(gastname('  Anna\n<x@y>\u202e Müller ')).toBe('Anna x@y Müller');
 	expect(gastname('\u0000<>')).toBe('');

@@ -1,25 +1,9 @@
-<script lang="ts" module>
-	import { textfunde } from '#lib/vergleich.ts';
-
-	/** Der neue Text in Stücken, Gelöschtes steht an seiner alten Stelle. */
-	function stuecke(neu: string, alt: string) {
-		const aus: { art: 'gleich' | 'neu' | 'weg'; text: string }[] = [];
-		let stelle = 0;
-		for (const f of textfunde(neu, { basis: alt, vorher: null })) {
-			aus.push({ art: 'gleich', text: neu.slice(stelle, f.von) });
-			aus.push(f.art === 'weg' ? { art: 'weg', text: f.text } : { art: 'neu', text: neu.slice(f.von, f.bis) });
-			stelle = f.bis;
-		}
-		return [...aus, { art: 'gleich' as const, text: neu.slice(stelle) }].filter((s) => s.text);
-	}
-</script>
-
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { api } from '#lib/api.ts';
 	import { KOPF } from '#lib/markdown.ts';
 	import type { Bescheid, Vorschlag } from '#lib/typen.ts';
-	import type { Vergleich } from '#lib/vergleich.ts';
+	import { stuecke, type Vergleich } from '#lib/vergleich.ts';
 	import { zeitpunkt } from '#lib/zeit.ts';
 	import Kritzeln from './Kritzeln.svelte';
 

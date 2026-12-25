@@ -111,6 +111,7 @@ Das Teilen-Symbol neben einer Notiz erstellt einen Link, den Gäste ohne Konto �
 
 - **Sync:** Was Gäste schreiben, bleibt in ihrem Browser, bis sie auf Sync drücken. Das schickt ihre Änderungen und holt den aktuellen Stand. Vorschläge sammeln sich, bis du entscheidest.
 - **Änderungen:** Der Knopf ± neben Sync hebt hervor, was der Gast geändert hat und was von dir neu ist.
+- **Verlauf:** Links unter der Notiz stehen die letzten 10 Syncs, mit denen der Gast etwas geändert hat, samt Stand (wartet, angenommen, abgelehnt). Ein Klick zeigt die Änderung. Andere Gäste sieht er dort nicht.
 - **Annehmen:** Ein Hinweis über der Notiz und eine Zahl am Teilen-Symbol zeigen wartende Vorschläge. Erst beim Annehmen entsteht ein Commit, mit „Anna (Gast)“ als Autor, hochgeladen über deinen Zugang. Den Namen gibt der Gast selbst ein, er ist nicht geprüft.
 - **Ablehnen:** Deine Notiz bleibt, wie sie ist. Beim Gast verschwinden die Änderungen mit dem nächsten Sync, vorher kann er seine Fassung herunterladen.
 - **Dieselbe Stelle geändert:** Der Vorschlag zeigt dort die Fassung des Gastes und deine als entfernt. Du entscheidest.

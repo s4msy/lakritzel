@@ -1,3 +1,5 @@
+import type { Stueck } from './vergleich.ts';
+
 export interface SyncStatus {
 	zustand: 'offen' | 'laeuft' | 'aktuell' | 'fehler';
 	/** Ist ein Git-Server eingerichtet? */
@@ -95,6 +97,14 @@ export interface Vorschlag {
 	dateien: string[];
 }
 
+/** Ein früherer Sync eines Gastes, bei dem er etwas geändert hat */
+export interface Verlaufseintrag {
+	zeit: string;
+	/** `erledigt`: Es blieb kein Unterschied zur Notiz, etwa weil der Gast es selbst zurückgenommen hat. */
+	stand: 'offen' | Bescheid['art'] | 'erledigt';
+	auszug: Stueck[];
+}
+
 /** Die geteilte Notiz, wie ein Gast sie bekommt */
 export interface Gastnotiz {
 	titel: string;
@@ -104,6 +114,8 @@ export interface Gastnotiz {
 	/** Fehlt, wenn der Gast diese Fassung schon hat. */
 	inhalt?: string;
 	bescheid: Bescheid | null;
+	/** Eigene Syncs, der neueste zuerst */
+	verlauf: Verlaufseintrag[];
 }
 
 export interface GastSync {
@@ -128,4 +140,5 @@ export interface GastSyncErgebnis {
 	ueberschneidung: boolean;
 	zeit: string;
 	bescheid: Bescheid | null;
+	verlauf: Verlaufseintrag[];
 }
