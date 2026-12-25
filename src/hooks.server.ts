@@ -8,11 +8,24 @@ export const init: ServerInit = async () => {
 	if (!building) await starten();
 };
 
+/** Bis 0.11.0 stand das Token eines Freigabelinks im Pfad. Solche Links gelten weiter. */
+const ALTER_LINK = /^\/(teilen|api\/guest)\/([\w-]{32})(\/praesentation)?(?=\/|$)/;
+
+function altesTeilen(pfad: string): Response | null {
+	const [alt, art, token, folien = ''] = ALTER_LINK.exec(pfad) ?? [];
+	if (!alt) return null;
+	if (art === 'teilen') redirect(303, `/teilen${folien}#${token}`);
+	// Eine Seite, die beim Update schon offen war. 409 statt 404, sonst hielte sie den Link für beendet.
+	return json({ meldung: 'Lakritzel wurde aktualisiert. Bitte lade diese Seite neu, dein Text bleibt erhalten.' }, { status: 409 });
+}
+
 export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.angemeldet = await istAngemeldet(event.cookies);
 	const pfad = event.url.pathname;
-	// Freigabelinks weisen sich mit dem Token in der Adresse aus.
-	const gast = pfad.startsWith('/teilen/') || pfad.startsWith('/api/guest/');
+	const alt = altesTeilen(pfad);
+	if (alt) return alt;
+	// Freigabelinks weisen sich mit dem Token aus, siehe gastlink.ts.
+	const gast = /^\/(?:teilen|api\/guest)(?:\/|$)/.test(pfad);
 	if (!event.locals.angemeldet && !gast && pfad !== '/login') {
 		if (pfad.startsWith('/api/') || pfad.startsWith('/files/')) {
 			return json({ meldung: 'Bitte neu anmelden' }, { status: 401 });

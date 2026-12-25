@@ -3,7 +3,7 @@ import path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { ersteZeileIstTitel, vorlageVon } from '#lib/kopfbereich.ts';
 import type { ExportStatus } from '#lib/typen.ts';
-import { hash, NichtGefunden, type Ablage } from './ablage.ts';
+import { hash, type Ablage } from './ablage.ts';
 import { einbindungen, type Einbindung } from './einbindungen.ts';
 import { SatzFehler, setze } from './satz.ts';
 import { schloss } from './schloss.ts';
@@ -50,7 +50,6 @@ export class Exporter {
 	readonly #socket: string;
 	readonly #reihe = schloss();
 	readonly #laufend = new Map<string, Promise<Ergebnis>>();
-	readonly #timer = new Map<string, NodeJS.Timeout>();
 
 	constructor(ablage: Ablage, vorlagen: Vorlagen, ordner: string, socket: string) {
 		this.#ablage = ablage;
@@ -95,22 +94,7 @@ export class Exporter {
 		return { zustand: da.pdf ? 'fertig' : 'fehler', meldung: da.meldung };
 	}
 
-	/** Baut den Export im Hintergrund, sobald eine Weile nicht mehr getippt wurde. */
-	spaeterBauen(rel: string, ms = 8_000) {
-		clearTimeout(this.#timer.get(rel));
-		const t = setTimeout(() => {
-			this.#timer.delete(rel);
-			this.bauen(rel).catch((e) => {
-				if (!(e instanceof NichtGefunden)) console.error(`Export von ${rel} fehlgeschlagen:`, (e as Error).message);
-			});
-		}, ms);
-		t.unref();
-		this.#timer.set(rel, t);
-	}
-
 	async verwerfen(rel: string) {
-		clearTimeout(this.#timer.get(rel));
-		this.#timer.delete(rel);
 		await rm(this.#ziel(rel), { recursive: true, force: true });
 	}
 

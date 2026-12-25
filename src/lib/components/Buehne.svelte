@@ -10,12 +10,15 @@
 		v,
 		titel,
 		zurueck,
+		anker = '',
 		sprecher
 	}: {
 		v: Vortrag;
 		titel: string;
 		/** Adresse der Notiz. Fehlt sie, gibt es nur die Folien. */
 		zurueck?: string;
+		/** Steht in der Adresse hinter # vor der Nummer der Folie */
+		anker?: string;
 		/** Öffnet die Sprecheransicht */
 		sprecher?: () => void;
 	} = $props();
@@ -31,7 +34,7 @@
 
 	$effect(() => {
 		if (!v.geladen) return;
-		const ziel = `${page.url.pathname}${page.url.search}#${v.i + 1}`;
+		const ziel = `${page.url.pathname}${page.url.search}#${anker}${v.i + 1}`;
 		untrack(() => replaceState(ziel, {}));
 	});
 

@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { antwort } from '#lib/server/api.ts';
-import { ablage, exporter, freigaben } from '#lib/server/dienste.ts';
+import { ablage, freigaben } from '#lib/server/dienste.ts';
 import type { RequestHandler } from './$types';
 
 /** Die offenen Änderungen eines Gastes. `null`, wenn sie schon in der Notiz stehen. */
@@ -12,11 +12,8 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		return json({ meldung: 'Ungültige Anfrage' }, { status: 400 });
 	}
 	return antwort(async () => {
-		const pfad = await freigaben.entscheiden(params.id, Number(params.nr), art, alt, neu);
-		if (art === 'angenommen') {
-			ablage.spaeterAbgleichen(2_000);
-			exporter.spaeterBauen(pfad);
-		}
+		await freigaben.entscheiden(params.id, Number(params.nr), art, alt, neu);
+		if (art === 'angenommen') ablage.spaeterAbgleichen(2_000);
 		return {};
 	});
 };

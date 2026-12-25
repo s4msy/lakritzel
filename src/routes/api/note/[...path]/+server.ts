@@ -14,7 +14,6 @@ export const PUT: RequestHandler = async ({ params, request }) => {
 	return antwort(async () => {
 		const ergebnis = await ablage.speichern(params.path, inhalt, basis, basisInhalt);
 		ablage.spaeterAbgleichen();
-		exporter.spaeterBauen(ergebnis.pfad);
 		return ergebnis;
 	});
 };
@@ -27,7 +26,6 @@ export const PATCH: RequestHandler = async ({ params, request }) => {
 		await freigaben.umziehen(params.path, nach);
 		await exporter.verwerfen(params.path);
 		ablage.spaeterAbgleichen(2_000);
-		exporter.spaeterBauen(nach);
 		return { pfad: nach };
 	});
 };

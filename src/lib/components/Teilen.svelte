@@ -32,7 +32,7 @@
 	let ende = $state<string | null>(null);
 
 	const wartend = $derived((liste ?? []).flatMap((f) => f.gaeste.filter((g) => g.offen).map((g) => ({ ...g, id: f.id }))));
-	const adresse = (f: Freigabe) => `${location.origin}/teilen/${f.token}`;
+	const adresse = (f: Freigabe) => `${location.origin}/teilen#${f.token}`;
 
 	/** Öffnet den Dialog für eine Notiz. `istPraesentation`: Es gibt Folien zu zeigen. */
 	export async function oeffnen(notiz: string, istPraesentation: boolean) {

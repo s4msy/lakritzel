@@ -248,6 +248,11 @@ export class Freigaben {
 		return f;
 	}
 
+	/** Wirft, wenn der Link nicht gilt. Liefert seine Kennung. */
+	pruefe(token: string): string {
+		return this.#mitToken(token).id;
+	}
+
 	async #notiz(f: Eintrag): Promise<Fassung> {
 		return this.#ablage.lesen(f.pfad).catch((e) => {
 			throw e instanceof NichtGefunden ? new NichtGefunden('Diese Notiz gibt es nicht mehr.') : e;
@@ -260,6 +265,7 @@ export class Freigaben {
 		const g = f.gaeste.find((x) => x.schluessel === schluessel);
 		const mitText = f.recht !== 'praesentieren' && n.hash !== bekannt;
 		return {
+			id: f.id,
 			titel: titel(f.pfad),
 			recht: f.recht,
 			bis: f.bis,

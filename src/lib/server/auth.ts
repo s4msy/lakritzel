@@ -3,6 +3,7 @@ import type { Cookies } from '@sveltejs/kit';
 import bcrypt from 'bcryptjs';
 import { jwtVerify, SignJWT } from 'jose';
 import { ADMIN_PASSWORD_HASH, SESSION_SECRET } from '$app/env/private';
+import { bremse, Gebremst } from './bremse.ts';
 import { schloss } from './schloss.ts';
 
 const COOKIE = 'sitzung';
@@ -12,12 +13,20 @@ const schluessel = new TextEncoder().encode(SESSION_SECRET);
 const fingerabdruck = createHash('sha256').update(ADMIN_PASSWORD_HASH).digest('hex').slice(0, 16);
 const nacheinander = schloss();
 
-/** Versuche laufen einzeln und Fehlversuche dauern eine Sekunde. Das bremst Durchprobieren. */
-export function pruefePasswort(passwort: string): Promise<boolean> {
-	return nacheinander(async () => {
-		const ok = await bcrypt.compare(passwort, ADMIN_PASSWORD_HASH);
-		if (!ok) await new Promise((r) => setTimeout(r, 1000));
-		return ok;
+/** So viele Absender dürfen zugleich auf die Prüfung warten, jede kostet Rechenzeit. */
+const MAX_WARTEND = 10;
+let wartend = 0;
+
+/** Wirft `Gebremst`, wenn dieser Absender zu oft danebenlag. */
+export function pruefePasswort(passwort: string, absender: string): Promise<boolean> {
+	return bremse.versuche(absender, 'Passwort', async () => {
+		if (wartend >= MAX_WARTEND) throw new Gebremst('Gerade melden sich zu viele gleichzeitig an. Versuch es gleich noch einmal.');
+		wartend++;
+		try {
+			return await nacheinander(() => bcrypt.compare(passwort, ADMIN_PASSWORD_HASH));
+		} finally {
+			wartend--;
+		}
 	});
 }
 

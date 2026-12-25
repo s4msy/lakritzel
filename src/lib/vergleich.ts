@@ -111,7 +111,7 @@ export function auszug(neu: string, alt: string): Stueck[] {
 		if (art === 'gleich') {
 			// Nie über die Zeile hinaus, sonst stehen fremde Absätze im Auszug.
 			const nach = i ? /^[^\n]*/.exec(text)![0].slice(0, UMFELD) : '';
-			const vor = i < alle.length - 1 ? /[^\n]*$/.exec(text)![0].slice(-UMFELD) : '';
+			const vor = i < alle.length - 1 ? text.slice(text.lastIndexOf('\n') + 1).slice(-UMFELD) : '';
 			if (nach.length + vor.length < text.length) {
 				const luecke = i && i < alle.length - 1 ? ' …\n' : '';
 				t = `${nach}${luecke}${vor}`;

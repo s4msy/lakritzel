@@ -24,7 +24,11 @@ const zufall = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => 
 
 /** Eine geteilte Notiz im Browser eines Gastes. Geschriebenes bleibt hier, bis der Gast auf Sync drückt. */
 export class Gastnotiz {
+	/** Kennung des Links für die Bilder */
+	id = $state('');
 	titel = $state('');
+	/** Wann sich hier zuletzt etwas getan hat, auf der einen oder anderen Seite */
+	neuesUm = Date.now();
 	recht = $state<Recht | null>(null);
 	bis = $state<string | null>(null);
 	name = $state('');
@@ -125,6 +129,7 @@ export class Gastnotiz {
 		const bekannt = this.#erinnern();
 		try {
 			const n = await gastApi.ansehen(this.#token, this.#schluessel);
+			this.id = n.id;
 			this.titel = n.titel;
 			this.bis = n.bis;
 			this.recht = n.recht;
@@ -179,7 +184,10 @@ export class Gastnotiz {
 			if (this.offline) this.fehler = null;
 			this.offline = false;
 			this.titel = n.titel;
-			if (n.inhalt !== undefined) this.#fern = { inhalt: n.inhalt, hash: n.hash };
+			if (n.inhalt !== undefined) {
+				this.#fern = { inhalt: n.inhalt, hash: n.hash };
+				this.neuesUm = Date.now();
+			}
 			if (this.recht === 'lesen') {
 				if (n.inhalt === undefined) return;
 				this.#vonVorn(n.inhalt);
@@ -196,6 +204,7 @@ export class Gastnotiz {
 	}
 
 	schreiben(text: string) {
+		this.neuesUm = Date.now();
 		this.text = text;
 		clearTimeout(this.#timer);
 		this.#timer = setTimeout(this.merken, 250);

@@ -1,6 +1,6 @@
 # Lakritzel
 
-Markdown-Editor im Browser. Jede Notiz ist eine normale `.md`-Datei in einem Git-Repo, dazu liegt immer ein LaTeX-PDF bereit. Ohne Datenbank.
+Markdown-Editor im Browser. Jede Notiz ist eine normale `.md`-Datei in einem Git-Repo, dazu gibt es auf Klick ein LaTeX-PDF. Ohne Datenbank.
 
 SvelteKit 3 · Svelte 5 · Node 26 · Pandoc · LuaLaTeX · Docker Compose
 
@@ -15,9 +15,9 @@ SvelteKit 3 · Svelte 5 · Node 26 · Pandoc · LuaLaTeX · Docker Compose
    - `SESSION_SECRET`: `openssl rand -hex 32`
    - `ORIGIN`: genau die öffentliche Adresse, sonst schlägt die Anmeldung fehl.
 3. `docker compose up -d --build`. Durch TeX Live dauert der erste Build einige Minuten.
-4. Reverse Proxy auf `127.0.0.1:3010` zeigen lassen (Port über `PORT_HOST`).
+4. Reverse Proxy auf `127.0.0.1:3010` zeigen lassen (Port über `PORT_HOST`). Er muss den Kopf `X-Forwarded-For` setzen, Caddy tut das von selbst. Daran erkennt Lakritzel, wer sich falsch anmeldet. Stehen mehrere Proxys hintereinander, gehört ihre Zahl als `XFF_DEPTH` in die `.env`.
 
-Update: `git pull && docker compose up -d --build`
+Update: `git pull && docker compose build --pull && docker compose up -d`. Mit `--pull` kommen auch neue Basis-Images samt Sicherheitsupdates.
 
 ### Umstieg von 0.1.0 („Notizen“)
 
@@ -39,7 +39,9 @@ Das alte Volume bleibt als Sicherung liegen, bis du es mit `docker volume rm` l�
 
 - **Speichern:** Jeder Tastendruck landet sofort auf dem Gerät, 1,2 Sekunden nach dem Tippen auch auf dem Server. Etwa 20 Sekunden später, mit Strg+S sofort, folgen Commit und Push. Andere Geräte werden alle `SYNC_MINUTES` abgeholt und beim Zurückkehren in den Tab.
 - **Konflikte:** Zusammengeführt wird, was zusammenpasst, beim Speichern wie beim Abgleich mit Git. Sonst bleibt die Serverfassung unter dem Namen, die eigene liegt als `Name.konflikt-DATUM.md` daneben. Überschrieben wird nichts.
-- **PDF und TeX:** entstehen im Hintergrund nach dem Speichern. „PDF ✓“ heißt: aktuell.
+- **PDF und TeX:** entstehen erst beim Klick, das dauert meist wenige Sekunden. „PDF ✓“ heißt: Das letzte PDF ist noch aktuell und öffnet sich sofort.
+- **Anmeldung:** Nach fünf falschen Passwörtern muss dieser Absender 30 Sekunden warten, danach jedes Mal doppelt so lange, höchstens 15 Minuten. Andere Absender betrifft das nicht. Fehlversuche stehen mit Adresse im Protokoll (`docker compose logs lakritzel`).
+- **Nachfragen beim Server:** alle 8 Sekunden, solange sich etwas tut, sonst jede Minute. Beim Zurückkehren in den Tab sofort.
 - **Diagramme:** Mermaid kommt als Vektorgrafik ins PDF, gezeichnet mit derselben Mermaid-Version wie im Editor. Enthält ein Diagramm einen Fehler, steht sein Quelltext im PDF und eine Meldung sagt, warum. „TeX“ liefert bei Notizen mit Diagrammen ein ZIP.
 - **Satzdienst:** Pandoc, LaTeX und ein Chromium für Diagramme laufen im eigenen Container `lakritzel-satz`, ohne Netz, ohne `.env` und ohne Zugriff auf die Notizen. Er bekommt nur die Notiz und die Dateien, die sie einbindet: Bilder (PNG, JPG, PDF), `.tex`, `.sty`, `.cls`, `.bib`, `.csv`, `.lua` und Schriften, jeweils aus dem Repo.
 - **Daten:** Volume `lakritzel_daten`, darin `notizen/` (Git-Arbeitskopie), `freigaben/` (Links und Vorschläge von Gästen) und `export/` (jederzeit neu erzeugbar).
@@ -101,7 +103,7 @@ Nach der ersten Anmeldung liegen alle Notizen auch auf dem Gerät. Lakritzel sta
 
 ## Teilen mit Gästen
 
-Das Teilen-Symbol neben einer Notiz erstellt einen Link, den Gäste ohne Konto öffnen. Er zeigt nur diese eine Notiz mit ihren Bildern, gilt 30 Tage (einstellbar) und lässt sich jederzeit beenden.
+Das Teilen-Symbol neben einer Notiz erstellt einen Link, den Gäste ohne Konto öffnen. Er zeigt nur diese eine Notiz mit ihren Bildern, gilt 30 Tage (einstellbar) und lässt sich jederzeit beenden. Der geheime Teil steht hinter `#`, deshalb taucht er in keinem Server-Protokoll auf. Links aus der Zeit vor 0.11.1 gelten weiter. Für Bilder setzt Lakritzel beim Gast ein Cookie.
 
 | Link | Gäste können |
 |---|---|
@@ -147,7 +149,7 @@ Die Felder kommen in der Vorlage als `$kurs$` an. `vorlage.latex` ist die Pandoc
 
 „Präsentation“ in der Werkzeugleiste macht eine Notiz zur Präsentation, ein zweiter Klick nimmt das zurück. Dahinter steht `type: slide` im Kopfbereich, Folien aus HedgeDoc haben den Eintrag schon. Nur bei solchen Notizen erscheinen „Präsentieren“ und „Folien-PDF“.
 
-„Präsentieren“ zeigt die Notiz als Folien. Eine Zeile `---` mit Leerzeile davor beginnt eine neue Folie. Ohne solche Zeilen wird an `#` und `##` geteilt, jede Notiz eignet sich also dafür. Zu lange Folien verkleinern sich, bis alles passt. Änderungen im Editor erscheinen nach einigen Sekunden.
+„Präsentieren“ zeigt die Notiz als Folien. Eine Zeile `---` mit Leerzeile davor beginnt eine neue Folie. Ohne solche Zeilen wird an `#` und `##` geteilt, jede Notiz eignet sich also dafür. Zu lange Folien verkleinern sich, bis alles passt. Änderungen im Editor erscheinen nach einigen Sekunden, nach längerer Ruhe spätestens nach einer halben Minute.
 
 | Taste | Wirkung |
 |---|---|

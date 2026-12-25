@@ -107,6 +107,8 @@ export interface Verlaufseintrag {
 
 /** Die geteilte Notiz, wie ein Gast sie bekommt */
 export interface Gastnotiz {
+	/** Kennung des Links, nicht geheim */
+	id: string;
 	titel: string;
 	recht: Recht;
 	bis: string | null;

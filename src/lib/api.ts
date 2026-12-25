@@ -93,14 +93,16 @@ export const api = {
 		ruf<object>(`/api/shares/${id}/guests/${nr}`, 'POST', { art, alt: v.alt.hash, neu: v.neu.hash })
 };
 
-const gast = (token: string) => `/api/guest/${encodeURIComponent(token)}`;
+/** Das Token gehört in den Kopf, nie in die Adresse. Adressen stehen in Protokollen. */
+const link = (token: string) => ({ 'X-Link': token });
 
 /** Was ein Gast mit seinem Link darf */
 export const gastApi = {
-	dateien: (token: string) => `${gast(token)}/files/`,
+	/** Hierfür gilt ein Cookie, das `ansehen` und `folien` mitbringen. */
+	dateien: (id: string) => `/api/guest/files/${id}/`,
 	ansehen: (token: string, schluessel: string, bekannt = '') =>
-		ruf<Gastnotiz>(`${gast(token)}?hash=${bekannt}`, 'GET', undefined, { kopf: { 'X-Gast': schluessel }, frist: 20_000 }),
+		ruf<Gastnotiz>(`/api/guest?hash=${bekannt}`, 'GET', undefined, { kopf: { ...link(token), 'X-Gast': schluessel }, frist: 20_000 }),
 	folien: (token: string, bekannt = '') =>
-		ruf<{ titel: string; recht: Recht; hash: string; folien?: Folie[] }>(`${gast(token)}/slides?hash=${bekannt}`, 'GET', undefined, { frist: 20_000 }),
-	abgleichen: (token: string, daten: GastSync) => ruf<GastSyncErgebnis>(gast(token), 'POST', daten, { frist: 60_000 })
+		ruf<{ titel: string; recht: Recht; hash: string; folien?: Folie[] }>(`/api/guest/slides?hash=${bekannt}`, 'GET', undefined, { kopf: link(token), frist: 20_000 }),
+	abgleichen: (token: string, daten: GastSync) => ruf<GastSyncErgebnis>('/api/guest', 'POST', daten, { kopf: link(token), frist: 60_000 })
 };

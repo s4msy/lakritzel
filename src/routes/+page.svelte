@@ -16,6 +16,7 @@
 	import { istPraesentation, praesentationSetzen } from '#lib/kopfbereich.ts';
 	import { Lager, type Nachricht, textVon } from '#lib/lager.ts';
 	import { pruefeNotizPfad } from '#lib/pfade.ts';
+	import { MINUTE, takte } from '#lib/takt.ts';
 	import type { Bescheid, ExportStatus, Fassung, Serverstand } from '#lib/typen.ts';
 
 	/** So lange nach dem letzten Tastendruck geht der Text zum Server. Auf dem Gerät liegt er sofort. */
@@ -116,6 +117,8 @@
 	function beiAenderung(neu: string) {
 		text = neu;
 		void sichern();
+		geschrieben = Date.now();
+		takt?.eiliger();
 		clearTimeout(sendeTimer);
 		sendeTimer = setTimeout(speichern, SENDEPAUSE);
 	}
@@ -319,6 +322,13 @@
 		if (p === pfad) pdf = s;
 	}
 
+	let geschrieben = 0;
+	let takt: ReturnType<typeof takte> | undefined;
+
+	/** Nur solange sich etwas tut, fragt der Tab oft nach. Beim Zurückkehren in den Tab kommt ohnehin alles sofort. */
+	const abstand = () =>
+		offline || Date.now() - geschrieben < MINUTE / 2 || sync?.zustand === 'offen' || sync?.zustand === 'laeuft' || pdf?.zustand === 'laeuft' ? 8_000 : MINUTE;
+
 	async function nachsehen() {
 		if (document.hidden) return;
 		try {
@@ -329,7 +339,7 @@
 			offline = abgemeldet = false;
 			if ((await lager.offene()).length && !(await speichern())) return;
 			await uebernehmen(neu);
-			if (pdf?.zustand !== 'fertig' && !pdfLaeuft) await exportStand();
+			if (pdf?.zustand === 'laeuft' && !pdfLaeuft) await exportStand();
 		} catch (e) {
 			melde(e);
 		}
@@ -349,10 +359,13 @@
 		void nachsehen();
 		void navigator.serviceWorker?.ready.then((sw) => sw.active?.postMessage('seiten'));
 		const verbunden = () => void nachsehen();
-		const getrennt = () => (offline = true);
+		const getrennt = () => {
+			offline = true;
+			takt?.eiliger();
+		};
 		addEventListener('online', verbunden);
 		addEventListener('offline', getrennt);
-		const takt = setInterval(nachsehen, 8000);
+		takt = takte(nachsehen, abstand);
 		const sicht = () => {
 			if (!document.hidden) return void abgleichen();
 			// Beim Wegwischen am Handy bleibt oft keine Zeit für einen normalen Aufruf.
@@ -361,7 +374,7 @@
 		document.addEventListener('visibilitychange', sicht);
 		return () => {
 			taub();
-			clearInterval(takt);
+			takt?.halt();
 			removeEventListener('online', verbunden);
 			removeEventListener('offline', getrennt);
 			document.removeEventListener('visibilitychange', sicht);

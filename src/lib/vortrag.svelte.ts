@@ -1,6 +1,7 @@
 import { Abgleich } from './abgleich.ts';
 import { folien, type Folie } from './folien.ts';
 import { Lager, textVon } from './lager.ts';
+import { MINUTE, takte } from './takt.ts';
 
 interface Stand {
 	i: number;
@@ -36,6 +37,7 @@ export class Vortrag {
 	readonly naechste = $derived(this.folien[this.i + 1]);
 
 	#quelle: Folienquelle;
+	#neuesUm = Date.now();
 	#kanal: BroadcastChannel;
 
 	/** `kanal` verbindet die Fenster desselben Vortrags. */
@@ -55,6 +57,7 @@ export class Vortrag {
 			this.fehler = null;
 			if (!neue) return;
 			this.folien = neue;
+			this.#neuesUm = Date.now();
 			this.#setze(this);
 			// Ein neues Fenster übernimmt den Stand der schon offenen.
 			if (!this.geladen) this.#kanal.postMessage('wo?');
@@ -68,9 +71,10 @@ export class Vortrag {
 	/** Lädt nach und übernimmt Änderungen aus dem Editor. Gibt die Aufräumfunktion zurück. */
 	starten() {
 		void this.laden();
-		const takt = setInterval(() => document.hidden || void this.laden(), 5000);
+		// Wird gerade nichts geändert, reicht es seltener.
+		const takt = takte(async () => document.hidden || this.laden(), () => (Date.now() - this.#neuesUm < 5 * MINUTE ? 5_000 : MINUTE / 2));
 		return () => {
-			clearInterval(takt);
+			takt.halt();
 			this.#kanal.close();
 		};
 	}

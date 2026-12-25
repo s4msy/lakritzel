@@ -8,7 +8,7 @@
 
 	onMount(() => {
 		// Der Service Worker hebt das ganze Programm für unterwegs auf. Das gehört nur auf Geräte des Besitzers.
-		if (page.url.pathname.startsWith('/teilen/')) return;
+		if (page.url.pathname.startsWith('/teilen')) return;
 		void navigator.serviceWorker?.register('/service-worker.js', dev ? { type: 'module' } : undefined).catch(() => {});
 	});
 </script>
