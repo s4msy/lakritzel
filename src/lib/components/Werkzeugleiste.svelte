@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Auftrag, Lage, Stil } from '#lib/kritzeln/befehle.ts';
 	import type { Dialogart } from '#lib/kritzeln/dialog.ts';
+	import { ZOOMWAHL, type Zoom, type Zoomwahl } from '#lib/zoom.svelte.ts';
 
 	let {
 		lage,
@@ -8,6 +9,7 @@
 		beiDialog,
 		praesentation,
 		bilder = true,
+		zoom = null,
 		beiPraesentation,
 		beiAngaben
 	}: {
@@ -18,6 +20,8 @@
 		praesentation: boolean;
 		/** Lassen sich Bilder hochladen? */
 		bilder?: boolean;
+		/** Fehlt, wenn gerade kein Blatt zu sehen ist. */
+		zoom?: Zoom | null;
 		beiPraesentation: () => void;
 		beiAngaben: () => void;
 	} = $props();
@@ -136,6 +140,11 @@
 			Präsentation
 		</button>
 	</div>
+	{#if zoom}
+		<select class="zoom" aria-label="Zoom" title="Größe des Blatts, gerade {Math.round(zoom.faktor * 100)} %" value={zoom.wahl} onchange={(e) => zoom.waehle(e.currentTarget.value as Zoomwahl)}>
+			{#each ZOOMWAHL as [wert, name] (wert)}<option value={wert}>{name}</option>{/each}
+		</select>
+	{/if}
 </div>
 
 <style>
@@ -143,8 +152,8 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-1) var(--space-3);
-		padding: var(--space-1) var(--space-3);
+		gap: var(--space-1) var(--space-2);
+		padding: var(--space-1) var(--space-2);
 		background: var(--color-surface);
 		border-bottom: 1px solid var(--color-border);
 	}
@@ -153,7 +162,7 @@
 		gap: 2px;
 	}
 	.gruppe + .gruppe {
-		padding-left: var(--space-3);
+		padding-left: var(--space-2);
 		border-left: 1px solid var(--color-border);
 	}
 	button {
@@ -191,6 +200,10 @@
 		background: var(--color-bg);
 		color: inherit;
 		font: inherit;
+	}
+	select.zoom {
+		margin-left: auto;
+		padding: 0 var(--space-1);
 	}
 	:is(button, select):focus-visible {
 		outline-offset: -1px;

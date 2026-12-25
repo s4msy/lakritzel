@@ -713,7 +713,7 @@
 		{/if}
 
 		{#if pfad}
-			<Schreibflaeche bind:this={flaeche} {pfad} {dunkel} {ansicht} notizen={liste} {praesentation} beiPraesentation={praesentationWechseln} {beiAenderung} beiSpeichern={abgleichen} />
+			<Schreibflaeche bind:this={flaeche} {pfad} {dunkel} {ansicht} notizen={liste} {praesentation} beiPraesentation={praesentationWechseln} beiVorlage={offline ? undefined : () => vorlagen?.oeffnen(text)} {beiAenderung} beiSpeichern={abgleichen} />
 		{:else}
 			<div class="start">
 				<h1>Lakritzel</h1>

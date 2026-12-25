@@ -5,6 +5,7 @@
 	import type { Ansicht } from '#lib/constants.ts';
 	import { adresse } from '#lib/kritzeln/ansichten.ts';
 	import type { Vergleich } from '#lib/vergleich.ts';
+	import { Zoom } from '#lib/zoom.svelte.ts';
 	import type { Auftrag, Lage, Tabellenbefehl } from '#lib/kritzeln/befehle.ts';
 	import { verweisZu, type Dialogart } from '#lib/kritzeln/dialog.ts';
 	import Angaben from './Angaben.svelte';
@@ -22,6 +23,7 @@
 		gast = null,
 		vergleich = null,
 		beiPraesentation,
+		beiVorlage,
 		beiAenderung,
 		beiSpeichern
 	}: {
@@ -34,11 +36,17 @@
 		gast?: string | null;
 		vergleich?: Vergleich | null;
 		beiPraesentation: () => void;
+		/** Öffnet das Formular der Vorlage, beim Brief für Anschrift und Gruß. */
+		beiVorlage?: () => void;
 		beiAenderung: (text: string) => void;
 		beiSpeichern: () => void;
 	} = $props();
 
 	const dateien = $derived(gast ?? '/files/');
+
+	const zooms = { kritzeln: new Zoom('kritzeln'), beides: new Zoom('beides') };
+	/** Folien haben kein Blatt. */
+	const zoom = $derived(ansicht === 'text' || praesentation ? null : zooms[ansicht]);
 
 	let editor: Editor;
 	let kritzeln: Kritzeln;
@@ -201,7 +209,7 @@
 </script>
 
 <div class="rahmen">
-	<Werkzeugleiste lage={aktiv === 'text' ? null : lage} beiAuftrag={auftrag} beiDialog={dialog} {praesentation} {beiPraesentation} bilder={gast === null} beiAngaben={() => angaben.oeffnen(text)} />
+	<Werkzeugleiste lage={aktiv === 'text' ? null : lage} beiAuftrag={auftrag} beiDialog={dialog} {praesentation} {beiPraesentation} {zoom} bilder={gast === null} beiAngaben={() => angaben.oeffnen(text)} />
 	<div class="flaeche {ansicht}">
 		<section class="links" aria-label="Markdown" {@attach bedient('text')}>
 			<Editor
@@ -218,6 +226,8 @@
 			<Kritzeln
 				bind:this={kritzeln}
 				{dateien}
+				{zoom}
+				{beiVorlage}
 				{vergleich}
 				{pfad}
 				{dunkel}

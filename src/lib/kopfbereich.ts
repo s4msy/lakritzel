@@ -29,6 +29,16 @@ export function vorlageVon(text: string): string {
 	return typeof v === 'string' && v.trim() ? v.trim() : 'standard';
 }
 
+/** Eine einzelne H1 ganz oben ist der Titel, sofern der Kopfbereich keinen nennt. */
+export function ersteZeileIstTitel(text: string): boolean {
+	const kopf = /^---\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)\s*(?:\r?\n|$)/.exec(text);
+	if (kopf && /^title\s*:/m.test(kopf[1])) return false;
+	const rumpf = text
+		.slice(kopf?.[0].length ?? 0)
+		.replace(/^( {0,3})(`{3,}|~{3,})[\s\S]*?^ {0,3}\2[`~]*\s*$/gm, 'code');
+	return /^\s*# /.test(rumpf) && (rumpf.match(/^ {0,3}# /gm)?.length ?? 0) === 1 && !/^=+\s*$/m.test(rumpf);
+}
+
 /** Werte der Felder für das Formular. Null, wenn der Kopfbereich kein gültiges YAML ist. */
 export function feldwerte(text: string, felder: VorlagenFeld[]): Record<string, Feldwert> | null {
 	const { doc, brauchbar } = lies(text);

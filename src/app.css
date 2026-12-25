@@ -16,6 +16,8 @@
 	--color-link: light-dark(#1f5f6b, #83c5cf);
 	--color-code: light-dark(#55631c, #c3cf86);
 	--color-danger: light-dark(#a3221c, #f59a8f);
+	--color-papier: light-dark(#fffefb, #2a2520);
+	--color-unterlage: light-dark(#e6dac5, #15120f);
 	--color-selection: light-dark(#ecd3b4, #5b4534);
 	--space-1: 0.25rem;
 	--space-2: 0.5rem;

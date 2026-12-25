@@ -7,7 +7,8 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { Ablage } from '#lib/server/ablage.ts';
 import { einbindungen } from '#lib/server/einbindungen.ts';
 import { Vorlagen } from '#lib/server/vorlagen.ts';
-import { ersteZeileIstTitel, Exporter, ExportFehler } from '#lib/server/export.ts';
+import { ersteZeileIstTitel } from '#lib/kopfbereich.ts';
+import { Exporter, ExportFehler } from '#lib/server/export.ts';
 
 let ablage: Ablage;
 let vorlagen: Vorlagen;

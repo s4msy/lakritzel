@@ -313,6 +313,13 @@ export class Kritzelblatt {
 	/** Quellzeile, die auf einer Höhe im Fenster steht. */
 	zeile = (y: number) => this.#mitteln(1, y);
 
+	/** Schreibmarke ans Ende, etwa nach einem Klick unter den Text. */
+	ansEnde() {
+		const { state } = this.view;
+		this.view.dispatch(state.tr.setSelection(Selection.atEnd(state.doc)));
+		this.view.focus();
+	}
+
 	neuZeichnen() {
 		for (const f of this.#umstand.neuZeichnen) f();
 	}

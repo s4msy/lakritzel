@@ -1,7 +1,7 @@
 import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
-import { vorlageVon } from '#lib/kopfbereich.ts';
+import { ersteZeileIstTitel, vorlageVon } from '#lib/kopfbereich.ts';
 import type { ExportStatus } from '#lib/typen.ts';
 import { hash, NichtGefunden, type Ablage } from './ablage.ts';
 import { einbindungen, type Einbindung } from './einbindungen.ts';
@@ -26,16 +26,6 @@ interface Ergebnis {
 }
 
 export class ExportFehler extends Error {}
-
-/** Eine einzelne H1 ganz oben ist der Titel, sofern der Kopfbereich keinen nennt. */
-export function ersteZeileIstTitel(text: string): boolean {
-	const kopf = /^---\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)\s*(?:\r?\n|$)/.exec(text);
-	if (kopf && /^title\s*:/m.test(kopf[1])) return false;
-	const rumpf = text
-		.slice(kopf?.[0].length ?? 0)
-		.replace(/^( {0,3})(`{3,}|~{3,})[\s\S]*?^ {0,3}\2[`~]*\s*$/gm, 'code');
-	return /^\s*# /.test(rumpf) && (rumpf.match(/^ {0,3}# /gm)?.length ?? 0) === 1 && !/^=+\s*$/m.test(rumpf);
-}
 
 /** Zieht die Fehlerzeilen aus dem TeX-Protokoll. */
 export function texFehler(log: string): string | null {
