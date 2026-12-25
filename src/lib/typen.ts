@@ -144,3 +144,10 @@ export interface GastSyncErgebnis {
 	bescheid: Bescheid | null;
 	verlauf: Verlaufseintrag[];
 }
+
+export interface Passkey {
+	id: string;
+	name: string;
+	angelegt: string;
+	zuletzt: string | null;
+}

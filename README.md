@@ -44,7 +44,7 @@ Das alte Volume bleibt als Sicherung liegen, bis du es mit `docker volume rm` l�
 - **Nachfragen beim Server:** alle 8 Sekunden, solange sich etwas tut, sonst jede Minute. Beim Zurückkehren in den Tab sofort.
 - **Diagramme:** Mermaid kommt als Vektorgrafik ins PDF, gezeichnet mit derselben Mermaid-Version wie im Editor. Enthält ein Diagramm einen Fehler, steht sein Quelltext im PDF und eine Meldung sagt, warum. „TeX“ liefert bei Notizen mit Diagrammen ein ZIP.
 - **Satzdienst:** Pandoc, LaTeX und ein Chromium für Diagramme laufen im eigenen Container `lakritzel-satz`, ohne Netz, ohne `.env` und ohne Zugriff auf die Notizen. Er bekommt nur die Notiz und die Dateien, die sie einbindet: Bilder (PNG, JPG, PDF), `.tex`, `.sty`, `.cls`, `.bib`, `.csv`, `.lua` und Schriften, jeweils aus dem Repo.
-- **Daten:** Volume `lakritzel_daten`, darin `notizen/` (Git-Arbeitskopie), `freigaben/` (Links und Vorschläge von Gästen) und `export/` (jederzeit neu erzeugbar).
+- **Daten:** Volume `lakritzel_daten`, darin `notizen/` (Git-Arbeitskopie), `freigaben/` (Links und Vorschläge von Gästen), `anmeldung/` (Passkeys und zweiter Faktor, nicht weitergeben) und `export/` (jederzeit neu erzeugbar).
 
 Eine einzelne `# Überschrift` ganz oben wird zum Dokumenttitel. Alles Weitere regelt der Kopfbereich der Notiz, zum Beispiel:
 
@@ -100,6 +100,26 @@ Nach der ersten Anmeldung liegen alle Notizen auch auf dem Gerät. Lakritzel sta
 - **Bilder** sind ohne Netz zu sehen, wenn sie auf diesem Gerät schon einmal angezeigt wurden.
 - **Anderswo gelöscht oder umbenannt:** Hast du dieselbe Notiz unterwegs bearbeitet, taucht sie unter dem alten Namen wieder auf. So geht dein Text nicht verloren.
 - **Auf dem Gerät** liegen die Notizen unverschlüsselt im Speicher des Browsers und lassen sich ohne Netz auch ohne Anmeldung lesen. „Abmelden“ entfernt sie. Wer im Browser die Websitedaten löscht, verliert, was noch nicht übertragen war.
+
+## Anmeldung absichern
+
+Das Schild-Symbol unten in der Notizliste öffnet die Sicherheitsseite. Liegt die letzte Anmeldung länger als 15 Minuten zurück, musst du dich dort erst bestätigen.
+
+- **Passkey:** Anmelden mit Finger, Gesicht oder PIN, ohne Passwort und ohne Code. Braucht HTTPS. Ein Passkey gehört zur Adresse in `ORIGIN`: Ändert sich der Hostname, lege neue an.
+- **Code zum Passwort (TOTP):** Nach dem Passwort fragt Lakritzel nach einem Code aus einer Authenticator-App. Solange das aus ist, genügt das Passwort allein, auch wenn es Passkeys gibt. Falsche Codes bremsen wie falsche Passwörter. Zusätzlich gibt es nach fünf falschen Codes eine Pause von 1 bis 15 Minuten für alle, gegen die Notfallcodes und Passkeys helfen.
+- **Notfallcodes:** Beim Einschalten erscheinen zehn Codes. Jeder ersetzt einmal den Code aus der App. Bewahre sie außerhalb des Handys auf.
+- **Gerät verloren:** Seinen Passkey entfernen und „Alle anderen Geräte abmelden“. Notizen, die dort für unterwegs gespeichert sind, löscht das nicht.
+
+### Ausgesperrt
+
+Sind Passkeys, App und Notfallcodes weg, setzt du auf dem Server alles auf „nur Passwort“ zurück:
+
+```bash
+docker compose exec lakritzel rm /data/anmeldung/zugang.json
+docker compose restart lakritzel
+```
+
+Danach sind alle Passkeys und der zweite Faktor gelöscht und alle Geräte abgemeldet. Richte beides gleich neu ein. Hast du das Passwort vergessen, setzt du in der `.env` einen neuen Hash und startest mit `docker compose up -d` neu.
 
 ## Teilen mit Gästen
 

@@ -1,7 +1,7 @@
 import { json, redirect } from '@sveltejs/kit';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
-import { istAngemeldet } from '#lib/server/auth.ts';
+import { sitzung } from '#lib/server/auth.ts';
 import { starten } from '#lib/server/dienste.ts';
 
 export const init: ServerInit = async () => {
@@ -20,13 +20,13 @@ function altesTeilen(pfad: string): Response | null {
 }
 
 export const handle: Handle = async ({ event, resolve }) => {
-	event.locals.angemeldet = await istAngemeldet(event.cookies);
+	Object.assign(event.locals, await sitzung(event.cookies));
 	const pfad = event.url.pathname;
 	const alt = altesTeilen(pfad);
 	if (alt) return alt;
 	// Freigabelinks weisen sich mit dem Token aus, siehe gastlink.ts.
 	const gast = /^\/(?:teilen|api\/guest)(?:\/|$)/.test(pfad);
-	if (!event.locals.angemeldet && !gast && pfad !== '/login') {
+	if (!event.locals.angemeldet && !gast && pfad !== '/login' && pfad !== '/login/passkey') {
 		if (pfad.startsWith('/api/') || pfad.startsWith('/files/')) {
 			return json({ meldung: 'Bitte neu anmelden' }, { status: 401 });
 		}

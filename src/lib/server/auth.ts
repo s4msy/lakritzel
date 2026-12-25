@@ -1,13 +1,17 @@
 import { createHash } from 'node:crypto';
 import type { Cookies } from '@sveltejs/kit';
 import bcrypt from 'bcryptjs';
-import { jwtVerify, SignJWT } from 'jose';
+import { jwtVerify, SignJWT, type JWTPayload } from 'jose';
 import { ADMIN_PASSWORD_HASH, SESSION_SECRET } from '$app/env/private';
 import { bremse, Gebremst } from './bremse.ts';
+import { zugang } from './dienste.ts';
 import { schloss } from './schloss.ts';
 
 const COOKIE = 'sitzung';
+const COOKIE_CODE = 'zwischenschritt';
 const TAGE = 30;
+const CODE_MINUTEN = 5;
+const FRISCH_MINUTEN = 15;
 const schluessel = new TextEncoder().encode(SESSION_SECRET);
 /** Ein neues Passwort macht alle alten Sitzungen ungültig. */
 const fingerabdruck = createHash('sha256').update(ADMIN_PASSWORD_HASH).digest('hex').slice(0, 16);
@@ -30,26 +34,49 @@ export function pruefePasswort(passwort: string, absender: string): Promise<bool
 	});
 }
 
-export async function anmelden(cookies: Cookies, sicher: boolean) {
-	const token = await new SignJWT({ pw: fingerabdruck })
+type Zweck = 'sitzung' | 'code' | 'passkey-anmelden' | 'passkey-neu';
+
+/** Signierter Ausweis für genau einen Zweck. Einer für den Zwischenschritt taugt nie als Sitzung. */
+export const ausweis = (zweck: Zweck, dauer: string, inhalt: Record<string, string> = {}) =>
+	new SignJWT({ ...inhalt, pw: fingerabdruck, stand: zugang.stand })
 		.setProtectedHeader({ alg: 'HS256' })
+		.setAudience(zweck)
 		.setIssuedAt()
-		.setExpirationTime(`${TAGE}d`)
+		.setExpirationTime(dauer)
 		.sign(schluessel);
-	cookies.set(COOKIE, token, { path: '/', httpOnly: true, sameSite: 'lax', secure: sicher, maxAge: TAGE * 86_400 });
+
+export async function ausweisLesen(token: string | undefined, zweck: Zweck): Promise<JWTPayload | null> {
+	if (!token) return null;
+	try {
+		const { payload } = await jwtVerify(token, schluessel, { algorithms: ['HS256'], audience: zweck });
+		return payload.pw === fingerabdruck && payload.stand === zugang.stand ? payload : null;
+	} catch {
+		return null;
+	}
+}
+
+export async function anmelden(cookies: Cookies, sicher: boolean) {
+	cookies.delete(COOKIE_CODE, { path: '/login' });
+	cookies.set(COOKIE, await ausweis('sitzung', `${TAGE}d`), {
+		path: '/', httpOnly: true, sameSite: 'lax', secure: sicher, maxAge: TAGE * 86_400
+	});
 }
 
 export function abmelden(cookies: Cookies) {
 	cookies.delete(COOKIE, { path: '/' });
 }
 
-export async function istAngemeldet(cookies: Cookies): Promise<boolean> {
-	const token = cookies.get(COOKIE);
-	if (!token) return false;
-	try {
-		const { payload } = await jwtVerify(token, schluessel, { algorithms: ['HS256'] });
-		return payload.pw === fingerabdruck;
-	} catch {
-		return false;
-	}
+/** `frisch`: Die Anmeldung ist gerade erst passiert. Das verlangen Änderungen an der Anmeldung selbst. */
+export async function sitzung(cookies: Cookies): Promise<{ angemeldet: boolean; frisch: boolean }> {
+	const s = await ausweisLesen(cookies.get(COOKIE), 'sitzung');
+	return { angemeldet: !!s, frisch: !!s?.iat && Date.now() / 1000 - s.iat < FRISCH_MINUTEN * 60 };
 }
+
+/** Das Passwort stimmt, es fehlt noch der Code. */
+export async function zwischenschritt(cookies: Cookies, sicher: boolean) {
+	cookies.set(COOKIE_CODE, await ausweis('code', `${CODE_MINUTEN}m`), {
+		path: '/login', httpOnly: true, sameSite: 'strict', secure: sicher, maxAge: CODE_MINUTEN * 60
+	});
+}
+
+export const imZwischenschritt = async (cookies: Cookies) => !!(await ausweisLesen(cookies.get(COOKIE_CODE), 'code'));

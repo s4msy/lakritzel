@@ -1,3 +1,6 @@
+import type {
+	AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON
+} from '@simplewebauthn/browser';
 import { alsUrl } from './pfade.ts';
 import type { Folie } from './folien.ts';
 import type {
@@ -58,6 +61,10 @@ async function ruf<T>(url: string, methode = 'GET', daten?: unknown, o: Rufoptio
 const note = (pfad: string) => `/api/note/${alsUrl(pfad)}`;
 
 export const api = {
+	passkeyAufgabe: () => ruf<PublicKeyCredentialRequestOptionsJSON>('/login/passkey'),
+	passkeyAnmelden: (antwort: AuthenticationResponseJSON) => ruf<{ name: string }>('/login/passkey', 'POST', antwort),
+	passkeyNeu: () => ruf<PublicKeyCredentialCreationOptionsJSON>('/api/passkeys', 'POST'),
+	passkeySpeichern: (name: string, antwort: RegistrationResponseJSON) => ruf<{ ok: true }>('/api/passkeys', 'PUT', { name, antwort }),
 	verzeichnis: () => ruf<Record<string, string>>('/api/notes/hashes', 'GET', undefined, { frist: 30_000 }),
 	mehrereLesen: (pfade: string[]) =>
 		ruf<(Fassung & { pfad: string })[]>('/api/notes', 'POST', { pfade }, { frist: 60_000 }),

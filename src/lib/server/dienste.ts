@@ -6,6 +6,7 @@ import { Ablage } from './ablage.ts';
 import { Exporter } from './export.ts';
 import { Freigaben } from './freigaben.ts';
 import { Vorlagen } from './vorlagen.ts';
+import { Zugang } from './zugang.ts';
 import type { Serverstand } from '#lib/typen.ts';
 
 const daten = path.resolve(DATA_DIR);
@@ -26,9 +27,12 @@ export const exporter = new Exporter(ablage, vorlagen, path.join(daten, 'export'
 
 export const freigaben = new Freigaben(path.join(daten, 'freigaben'), ablage);
 
+export const zugang = new Zugang(path.join(daten, 'anmeldung'));
+
 export const serverstand = (): Serverstand => ({ ...ablage.status, geteilt: freigaben.uebersicht() });
 
 export async function starten() {
+	await zugang.starten();
 	await ablage.starten();
 	await freigaben.starten();
 	// Nicht abwarten: Die App soll auch ohne erreichbaren Git-Server hochfahren.

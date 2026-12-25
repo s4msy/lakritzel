@@ -650,6 +650,7 @@
 				<span class="punkt {offline ? '' : sync?.zustand}"></span>{syncText || 'Abgleichen'}
 			</button>
 			<Farbschalter {dunkel} beiWechsel={farbwechsel} />
+			<a class="knopf schild" href="/sicherheit" aria-label="Sicherheit" title="Anmeldung absichern"><Symbol name="schild" /></a>
 			<form method="POST" action="/logout" onsubmit={abmelden}><button>Abmelden</button></form>
 		</div>
 	</nav>
@@ -774,6 +775,11 @@
 		border-right: 1px solid var(--color-border);
 	}
 	.navkopf,
+	.schild {
+		display: inline-flex;
+		align-items: center;
+		color: inherit;
+	}
 	.navfuss {
 		display: flex;
 		gap: var(--space-2);
