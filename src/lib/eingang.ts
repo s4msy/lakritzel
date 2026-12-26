@@ -1,8 +1,9 @@
 import { api, ApiFehler, ohneVerbindung } from './api.ts';
 import { BILDLAGER, BILDORDNER } from './constants.ts';
-import { mitFrist } from './frist.ts';
+import { mitFrist, Stumm } from './frist.ts';
 import type { Geteilt } from './geteilt.ts';
 import { alsUrl } from './pfade.ts';
+import { zugang } from './zugang.ts';
 
 export interface Sendung extends Geteilt {
 	bilder: File[];
@@ -18,7 +19,8 @@ const GETEILT = 'geteilt';
 const BILDER = 'bilder';
 const FRIST = 120_000;
 /** So lange darf der Browserspeicher schweigen. Mehrere große Fotos brauchen beim Schreiben etwas. */
-const SPEICHERFRIST = { readonly: 5_000, readwrite: 30_000 };
+const SPEICHERFRIST = { readonly: 6_000, readwrite: 30_000 };
+const OEFFNUNGSFRISTEN = [1_500, 4_000];
 
 const antwort = <T>(r: IDBRequest<T>) =>
 	new Promise<T>((ok, fehler) => {
@@ -50,13 +52,29 @@ export class Eingang {
 		return mitFrist(SPEICHERFRIST[modus], () => this.#lauf(speicher, oeffne, was), abbrechen);
 	}
 
-	async #lauf<T>(speicher: string, oeffne: (db: IDBDatabase) => IDBTransaction, was: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-		const r = indexedDB.open('lakritzel-eingang', 1);
-		r.onupgradeneeded = () => {
-			r.result.createObjectStore(GETEILT, { autoIncrement: true });
-			r.result.createObjectStore(BILDER, { keyPath: 'pfad' });
+	async #oeffnen(versuch: number): Promise<IDBDatabase> {
+		let vorbei = false;
+		const lauf = async () => {
+			const r = zugang.jetzt().open('lakritzel-eingang', 1);
+			r.onupgradeneeded = () => {
+				r.result.createObjectStore(GETEILT, { autoIncrement: true });
+				r.result.createObjectStore(BILDER, { keyPath: 'pfad' });
+			};
+			const db = await antwort(r);
+			if (vorbei) db.close();
+			return db;
 		};
-		const db = await antwort(r);
+		try {
+			return await mitFrist(OEFFNUNGSFRISTEN[versuch], lauf, () => (vorbei = true));
+		} catch (e) {
+			if (!(e instanceof Stumm) || versuch === OEFFNUNGSFRISTEN.length - 1) throw e;
+			zugang.wechseln();
+			return this.#oeffnen(versuch + 1);
+		}
+	}
+
+	async #lauf<T>(speicher: string, oeffne: (db: IDBDatabase) => IDBTransaction, was: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+		const db = await this.#oeffnen(0);
 		try {
 			const tx = oeffne(db);
 			const fertig = new Promise<void>((ok, fehler) => {

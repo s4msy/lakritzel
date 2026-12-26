@@ -65,11 +65,6 @@ const reihenfolge = new Intl.Collator('de', { numeric: true });
 export class Aufgabensammlung {
 	#notizen = new Map<string, Aufgabennotiz>();
 
-	setze(alle: Eintrag[]) {
-		this.#notizen.clear();
-		for (const e of alle) this.aendere(e.pfad, e);
-	}
-
 	/** `undefined`: Die Notiz gibt es nicht mehr. */
 	aendere(pfad: string, e: Eintrag | undefined) {
 		// Was in einer Textvorlage steht, hat niemand zu erledigen.

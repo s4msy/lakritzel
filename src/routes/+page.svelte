@@ -22,7 +22,8 @@
 	import { Eingang } from '#lib/eingang.ts';
 	import { abhaken } from '#lib/haken.ts';
 	import { aufgabenAusblenden, istPraesentation, praesentationSetzen } from '#lib/kopfbereich.ts';
-	import { type Eintrag, Lager, type Nachricht, textVon } from '#lib/lager.ts';
+	import { type Eintrag, Lager, type Nachricht, speicherprobe, textVon } from '#lib/lager.ts';
+	import { pausen } from '#lib/frist.ts';
 	import { pruefeNotizPfad } from '#lib/pfade.ts';
 	import { spaeterSenden } from '#lib/spaeter.ts';
 	import { type Fund, type Fundnotiz, imNamen, kopfzeilen, muster, type Stelle, Suche, suchwoerter } from '#lib/suche.ts';
@@ -54,7 +55,21 @@
 		}
 	}
 
-	let liste = $state<string[]>([]);
+	const STARTBILD = 'startbild';
+
+	/** Die Liste vom letzten Mal steht beim Öffnen sofort da, noch bevor der Speicher antwortet. */
+	function gemerkteListe(): { namen: string[]; zahl: number; link: boolean } {
+		try {
+			const s = JSON.parse(localStorage.getItem(STARTBILD) ?? '');
+			if (Array.isArray(s.namen) && s.namen.every((n: unknown) => typeof n === 'string')) return { namen: s.namen, zahl: Number(s.zahl) || 0, link: !!s.link };
+		} catch {
+			// noch keine da
+		}
+		return { namen: [], zahl: 0, link: false };
+	}
+
+	const startbild = gemerkteListe();
+	let liste = $state<string[]>(startbild.namen);
 	let filter = $state('');
 	/** Zugeklappte Ordner der Notizliste, je Gerät gemerkt */
 	let zugeklappt = $state<string[]>(gemerkteOrdner());
@@ -211,13 +226,32 @@
 
 	const AUSFALL = 'Der Speicher dieses Geräts antwortet gerade nicht. Deine Änderungen gehen direkt zum Server. Schließ Lakritzel und öffne es neu, sobald alles gespeichert ist.';
 
+	const NEUSTART = 'neustart';
+	const geoeffnet = Date.now();
+	const melden = (was: string) => void api.stoerung(`${was}. ${((Date.now() - geoeffnet) / 1000).toFixed(1)} s nach dem Öffnen, ${liste.length} Notizen`).catch(() => {});
+
+	lager.beiRettung = (wie) => {
+		lager.beiRettung = null;
+		melden(`Browserspeicher schwieg ${wie}`);
+	};
+
+	/** Einer frisch geladenen Seite antwortet der Speicher meist wieder. Einmal darf sie das selbst tun, solange nichts zu verlieren ist. */
+	function neuLaden(): boolean {
+		if (Date.now() - geoeffnet > 20_000 || geschrieben || Date.now() - Number(sessionStorage.getItem(NEUSTART) ?? 0) < 5 * MINUTE) return false;
+		sessionStorage.setItem(NEUSTART, String(Date.now()));
+		location.reload();
+		return true;
+	}
+
 	lager.beiAusfall = (grund) => {
 		dauerhaft = false;
+		melden(`Browserspeicher ausgefallen: ${grund.message}`);
+		if (neuLaden()) return;
 		hinweis = AUSFALL;
 		// Ab jetzt zählt der Server: alles von dort holen und Ungesendetes hinschicken.
 		gespiegelt = null;
 		vollstaendig = false;
-		void api.stoerung(`Browserspeicher ausgefallen: ${grund.name}: ${grund.message}`).catch(() => {});
+		void speicherprobe().then((p) => melden(`Speicherprobe: ${p}`));
 		void nachsehen();
 	};
 
@@ -242,7 +276,8 @@
 		}
 		if (imText) sucheBald(500, true);
 		aufgabenNachlesen(n.pfade);
-		if (n.pfade.some((p) => !liste.includes(p)) || !dauerhaft) liste = await lager.liste();
+		// Nach einem Ausfall füllt sich das Lager erst wieder. Bis dahin bleibt die bisherige Liste stehen.
+		if (dauerhaft ? n.pfade.some((p) => !liste.includes(p)) : vollstaendig) liste = await lager.liste();
 		if (pfad && n.pfade.includes(pfad)) await auffrischen();
 	}
 
@@ -282,7 +317,7 @@
 			return;
 		}
 		try {
-			const e = await abgleich.lesen(neu, offline);
+			const e = await abgleich.zeigen(neu, offline);
 			// Bis hierhin kann in der alten Notiz noch etwas dazugekommen sein.
 			if (lauf !== ladelauf || !(await sichern())) return;
 			pfad = neu;
@@ -404,23 +439,40 @@
 	let aufgabenseite = $state(false);
 	let aufgaben = $state.raw<Aufgabennotiz[]>([]);
 	const offeneIn = (n: Aufgabennotiz) => n.aufgaben.filter((a) => !a.erledigt).length;
-	const aufgabenzahl = $derived(aufgaben.reduce((n, a) => n + (a.ausgeblendet ? 0 : offeneIn(a)), 0));
+	/** Sind alle Notizen durchgesehen? Bis dahin gelten Zahl und Link vom letzten Mal. */
+	let durchgesehen = $state(false);
+	const aufgabenzahl = $derived(durchgesehen ? aufgaben.reduce((n, a) => n + (a.ausgeblendet ? 0 : offeneIn(a)), 0) : startbild.zahl);
 	/** Auch wenn alles Offene ausgeblendet ist, muss der Weg zum Einblenden bleiben. */
-	const aufgabenlink = $derived(aufgabenseite || aufgaben.some(offeneIn));
+	const aufgabenlink = $derived(aufgabenseite || (durchgesehen ? aufgaben.some(offeneIn) : startbild.link));
 	const aufgabenstelle = { oben: 0 };
 	const sammlung = new Aufgabensammlung();
 	const geaendert = new Set<string>();
 	let lesetimer: ReturnType<typeof setTimeout> | undefined;
 	let ersterBlick: Promise<void> = Promise.resolve();
 
-	/** Liste und Aufgaben erscheinen zusammen, damit nichts nachrutscht. */
+	/** Erst die Liste, dann in Ruhe die Aufgaben. Damit dabei nichts rutscht, steht deren Eintrag schon vom letzten Mal da. */
 	async function ersteAnzeige() {
 		const [alle, namen] = await Promise.all([lager.alle(), lager.liste()]);
-		sammlung.setze(alle);
-		verweiseMerken(alle.map((e) => [e.pfad, e]));
+		if (namen.length) liste = namen;
+		const pause = pausen();
+		for (const e of alle) {
+			sammlung.aendere(e.pfad, e);
+			verweiseMerken([[e.pfad, e]]);
+			await pause();
+		}
 		aufgaben = sammlung.liste();
-		liste = namen;
+		durchgesehen = alle.length > 0;
 	}
+
+	$effect(() => {
+		if (!durchgesehen || !(vollstaendig || dauerhaft)) return;
+		const bild = JSON.stringify({ namen: liste, zahl: aufgabenzahl, link: aufgaben.some(offeneIn) });
+		try {
+			localStorage.setItem(STARTBILD, bild);
+		} catch {
+			// Speicher voll, dann erscheint die Liste beim nächsten Mal eben etwas später
+		}
+	});
 
 	function aufgabenNachlesen(pfade: string[]) {
 		for (const p of pfade) geaendert.add(p);
@@ -429,8 +481,13 @@
 			await ersterBlick;
 			const jetzt = [...geaendert];
 			geaendert.clear();
-			await Promise.all(jetzt.map(async (p) => sammlung.aendere(p, await lager.lesen(p))));
+			const pause = pausen();
+			for (const p of jetzt) {
+				sammlung.aendere(p, await lager.lesen(p));
+				await pause();
+			}
 			aufgaben = sammlung.liste();
+			durchgesehen = true;
 		}, 250);
 	}
 
@@ -783,7 +840,8 @@
 		await lager.leeren();
 		await eingang.leeren().catch(() => {});
 		for (const k of ['ablegen', 'ablegen-art']) localStorage.removeItem(k);
-		localStorage.removeItem('zugeklappt');
+		durchgesehen = false;
+		for (const k of ['zugeklappt', STARTBILD]) localStorage.removeItem(k);
 		buch.vergessen();
 		await globalThis.caches?.delete(BILDLAGER);
 		formular.submit();

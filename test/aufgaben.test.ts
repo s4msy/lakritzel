@@ -88,7 +88,7 @@ test('Sammlung folgt Änderungen und Löschungen', async () => {
 	await l.anlegen('b 2.md', '- [ ] zwei\n');
 	await l.anlegen('leer.md', 'nichts\n');
 	const s = new Aufgabensammlung();
-	s.setze(await l.alle());
+	for (const x of await l.alle()) s.aendere(x.pfad, x);
 	expect(s.liste().map((n) => n.pfad)).toEqual(['b 2.md', 'b 10.md']);
 	s.aendere('b 2.md', undefined);
 	await l.umschreiben('leer.md', () => '- [ ] doch\n');
@@ -102,6 +102,6 @@ test('Sammlung folgt Änderungen und Löschungen', async () => {
 test('Textvorlagen und ihre freien Stellen sind keine Aufgaben', () => {
 	const s = new Aufgabensammlung();
 	const e = (pfad: string, lokal: string) => ({ pfad, server: null, lokal, gesendet: null });
-	s.setze([e('Textvorlagen/A.md', '- [ ] Raum buchen\n'), e('B.md', '- [ ] …\n'), e('C.md', '- [ ] …\n- [ ] Echt\n')]);
+	for (const x of [e('Textvorlagen/A.md', '- [ ] Raum buchen\n'), e('B.md', '- [ ] …\n'), e('C.md', '- [ ] …\n- [ ] Echt\n')]) s.aendere(x.pfad, x);
 	expect(s.liste().map((n) => [n.pfad, n.aufgaben.map((a) => a.text)])).toEqual([['C.md', ['Echt']]]);
 });

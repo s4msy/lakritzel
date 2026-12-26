@@ -10,8 +10,10 @@ import { Lager } from '#lib/lager.ts';
 /** Programm dieser Fassung: Seiten, Skripte, Schriften, Symbole */
 const PROGRAMM = `lakritzel-programm-${version}`;
 const SEITEN = ['/', ABLEGEN, '/praesentation', '/praesentation/druck', '/praesentation/sprecher'];
-/** So lange darf eine Seite brauchen, bevor die gespeicherte erscheint. */
+/** So lange darf ein Bild brauchen, bevor das gespeicherte erscheint. */
 const GEDULD = 3_000;
+/** Bei der Seite selbst zählt jeder Moment. Kommt sie später, ist eine neue Fassung eben beim nächsten Öffnen da. */
+const SEITENGEDULD = 600;
 
 const eingang = new Eingang();
 
@@ -59,7 +61,7 @@ const ausLager = async (p: string) => (await (await caches.open(PROGRAMM)).match
 
 async function seite(anfrage: Request, pfad: string): Promise<Response> {
 	const netz = fetch(anfrage);
-	const spaet = new Promise<null>((ok) => setTimeout(ok, GEDULD, null));
+	const spaet = new Promise<null>((ok) => setTimeout(ok, SEITENGEDULD, null));
 	const r = await Promise.race([netz.catch(() => null), spaet]);
 	if (r && ![502, 503, 504].includes(r.status)) return r;
 	return (await ausLager(pfad)) ?? netz;

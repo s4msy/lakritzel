@@ -1,6 +1,7 @@
 import { mitFrist, Stumm } from './frist.ts';
 import { pruefeNotizPfad } from './pfade.ts';
 import type { Fassung } from './typen.ts';
+import { zugang } from './zugang.ts';
 
 /** Was dieses Gerät über eine Notiz weiß. */
 export interface Eintrag {
@@ -54,8 +55,24 @@ export class Fluechtig implements Speicher {
 
 const NOTIZEN = 'notizen';
 
-/** So lange darf der Speicher schweigen. Danach folgt ein zweiter Versuch über eine frische Verbindung. */
-const FRISTEN = [4_000, 2_500];
+/** So lange darf der Speicher schweigen. Danach folgt ein zweiter Versuch auf einem anderen Weg. */
+const FRISTEN = [1_500, 4_000];
+
+/** Misst nach einem Ausfall, ob und wann der Speicher doch noch antwortet. Für das Protokoll. */
+export async function speicherprobe(): Promise<string> {
+	const start = performance.now();
+	const dauer = () => `${((performance.now() - start) / 1000).toFixed(1)} s`;
+	const oeffnen = async (name: string) => {
+		const r = indexedDB.open(name);
+		// Nur ansehen, nichts anlegen. Eine leere Datenbank unter diesem Namen legte das Lager lahm.
+		r.onupgradeneeded = () => r.transaction!.abort();
+		await antwort(r).then((db) => db.close(), () => {});
+		return dauer();
+	};
+	const eine = (name: string) => mitFrist(60_000, () => oeffnen(name), () => {}).catch(() => 'nie');
+	const [notizen, fremd, sperren] = await Promise.all([eine('lakritzel'), eine('lakritzel-probe'), navigator.locks?.query().catch(() => null)]);
+	return `Notizen antworten nach: ${notizen}, andere Datenbank nach: ${fremd}, Sperren: ${sperren?.held?.length ?? '?'} gehalten, ${sperren?.pending?.length ?? '?'} wartend`;
+}
 
 /** Öffnet eine Transaktion. */
 type Oeffner = (modus: IDBTransactionMode) => Promise<IDBTransaction>;
@@ -68,11 +85,17 @@ const antwort = <T>(r: IDBRequest<T>) =>
 
 class Dauerhaft implements Speicher {
 	#db: Promise<IDBDatabase> | null = null;
+	readonly #gerettet: (wie: string) => void;
+
+	/** `gerettet` erfährt, wenn erst der zweite Weg zum Ziel führte. */
+	constructor(gerettet: (wie: string) => void) {
+		this.#gerettet = gerettet;
+	}
 
 	#oeffnen(): Promise<IDBDatabase> {
 		if (this.#db) return this.#db;
 		const versuch: Promise<IDBDatabase> = new Promise<IDBDatabase>((ok, fehler) => {
-			const r = indexedDB.open('lakritzel', 1);
+			const r = zugang.jetzt().open('lakritzel', 1);
 			r.onupgradeneeded = () => r.result.createObjectStore(NOTIZEN, { keyPath: 'pfad' }).createIndex('offen', 'offen');
 			r.onerror = () => fehler(r.error);
 			r.onsuccess = () => {
@@ -104,7 +127,9 @@ class Dauerhaft implements Speicher {
 
 	/** Bricht ab, was nicht vorankommt, damit es später nicht doch noch schreibt. */
 	async #zuegig<T>(was: (oeffne: Oeffner) => Promise<T>): Promise<T> {
+		const wo: string[] = [];
 		for (let i = 0; ; i++) {
+			let stufe = 'beim Öffnen';
 			let tx: IDBTransaction | undefined;
 			let vorbei = false;
 			const abbrechen = () => {
@@ -115,19 +140,29 @@ class Dauerhaft implements Speicher {
 					// war schon fertig
 				}
 			};
+			let verbindung = this.#db;
 			const oeffne: Oeffner = async (modus) => {
-				tx = await this.#tx(modus);
+				const offen = this.#tx(modus);
+				verbindung = this.#db;
+				tx = await offen;
+				stufe = modus === 'readonly' ? 'beim Lesen' : 'beim Schreiben';
 				if (vorbei) abbrechen();
 				return tx;
 			};
 			try {
-				return await mitFrist(FRISTEN[i], () => was(oeffne), abbrechen);
+				const benutzt = zugang.jetzt();
+				const ergebnis = await mitFrist(FRISTEN[i], () => was(oeffne), abbrechen);
+				if (i) this.#gerettet(`${wo[0]}, zweiter Weg ${benutzt === indexedDB ? 'gleich' : 'über einen Rahmen'}`);
+				return ergebnis;
 			} catch (e) {
 				if (!(e instanceof Stumm)) throw e;
-				const alt = this.#db;
+				wo.push(stufe);
+				if (i === FRISTEN.length - 1) throw new Stumm(`${e.message} (${wo.join(', dann ')})`);
+				// Hat ein gleichzeitiger Aufruf schon gewechselt, gilt dessen Verbindung.
+				if (verbindung !== this.#db) continue;
 				this.#db = null;
-				void alt?.then((db) => db.close()).catch(() => {});
-				if (i === FRISTEN.length - 1) throw e;
+				zugang.wechseln();
+				void verbindung?.then((db) => db.close()).catch(() => {});
 			}
 		}
 	}
@@ -198,10 +233,12 @@ export class Lager {
 	#gesehen = new Map<string, Eintrag>();
 	/** Wird einmal gerufen, wenn der Speicher des Browsers ausfällt. */
 	beiAusfall: ((grund: Error) => void) | null = null;
+	/** Wird gerufen, wenn der Speicher erst schwieg und auf einem zweiten Weg doch antwortete. */
+	beiRettung: ((wie: string) => void) | null = null;
 
 	constructor(speicher?: Speicher) {
 		this.dauerhaft = !speicher && typeof indexedDB !== 'undefined';
-		this.#s = speicher ?? (this.dauerhaft ? new Dauerhaft() : new Fluechtig());
+		this.#s = speicher ?? (this.dauerhaft ? new Dauerhaft((wie) => this.beiRettung?.(wie)) : new Fluechtig());
 		// Unter Node (Tests) soll der Kanal den Prozess nicht offen halten.
 		(this.#kanal as { unref?: () => void }).unref?.();
 	}

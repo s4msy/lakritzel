@@ -261,3 +261,22 @@ test('Die Frist beendet das Warten und räumt auf', async () => {
 	expect(await mitFrist(1000, async () => 'da', abbrechen)).toBe('da');
 	expect(abbrechen).toHaveBeenCalledTimes(1);
 });
+
+test('Eine beschäftigte Seite gilt nicht als verstummter Speicher', async () => {
+	const lauf = mitFrist(300, () => new Promise((ok) => setTimeout(ok, 120, 'da')), () => {});
+	const bis = Date.now() + 500;
+	while (Date.now() < bis);
+	expect(await lauf).toBe('da');
+});
+
+test('Eine Notiz vom Gerät erscheint ohne Warten auf den Server, die neuere Fassung kommt nach', async () => {
+	const g = geraet();
+	await g.abgleich.spiegeln();
+	await ablage.speichern('n.md', 'neuer', (await ablage.lesen('n.md')).hash);
+	let weiter = () => {};
+	vorAntwort = () => new Promise<void>((ok) => (weiter = ok));
+	expect(textVon(await g.abgleich.zeigen('n.md', false))).toBe(ZEILEN.join('\n'));
+	await vi.waitFor(() => expect(vorAntwort).toBeNull());
+	weiter();
+	await vi.waitFor(async () => expect(await g.text('n.md')).toBe('neuer'));
+});

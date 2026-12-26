@@ -158,7 +158,9 @@ Unter Android steht die installierte App im Teilen-Menü, so wie andere Apps auc
 
 Nach der ersten Anmeldung liegen alle Notizen auch auf dem Gerät. Lakritzel startet dann ohne Netz, Lesen, Schreiben, Anlegen, Abhaken und Präsentieren funktionieren weiter. Neben dem Titel steht „Offline gesichert“. Sobald der Server wieder erreichbar ist, gehen die Änderungen von selbst hinaus. Chrome und Edge holen das auch nach, wenn Lakritzel geschlossen ist, andere Browser beim nächsten Öffnen.
 
-Antwortet der Speicher des Browsers einige Sekunden lang nicht, arbeitet Lakritzel direkt mit dem Server weiter und sagt das in einem Hinweis. Nach dem Schließen und neuen Öffnen liegt wieder alles auf dem Gerät. Jeder Ausfall steht als „Meldung aus dem Browser“ im Protokoll (`docker compose logs lakritzel`).
+Beim Öffnen steht die Notizliste vom letzten Mal sofort da, der Abgleich läuft danach im Hintergrund.
+
+Antwortet der Speicher des Browsers nicht, versucht Lakritzel es auf einem zweiten Weg und lädt sich notfalls einmal selbst neu. Hilft beides nicht, arbeitet es direkt mit dem Server weiter und sagt das in einem Hinweis. Nach dem Schließen und neuen Öffnen liegt wieder alles auf dem Gerät. Jeder Ausfall steht als „Meldung aus dem Browser“ im Protokoll (`docker compose logs lakritzel`).
 
 - **Voraussetzung:** HTTPS, sonst erlauben Browser keinen Start ohne Netz. Am Handy am besten über das Browsermenü installieren („App installieren“).
 - **Nur mit Netz:** PDF, TeX, Vorlagen, frühere Fassungen, Papierkorb, Bilder in den Editor einfügen, umbenennen, löschen, abmelden.

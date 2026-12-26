@@ -108,6 +108,17 @@ export class Abgleich {
 	}
 
 	/**
+	 * Liefert sofort, was auf dem Gerät liegt, und holt eine neuere Fassung danach. Sie kommt über das Lager an.
+	 * Nur was hier noch fehlt, muss auf den Server warten.
+	 */
+	async zeigen(pfad: string, ohneNetz = navigator.onLine === false): Promise<Eintrag> {
+		const da = await this.#lager.lesen(pfad);
+		if (!da) return this.lesen(pfad, ohneNetz);
+		if (da.lokal === null && !ohneNetz) void this.lesen(pfad).catch(() => {});
+		return da;
+	}
+
+	/**
 	 * Liest eine Notiz: eigener ungesendeter Text zuerst, dann der Server, ohne Verbindung das Lager.
 	 * Bei schlechtem Netz wartet niemand lange, wenn die Notiz schon hier liegt.
 	 */
