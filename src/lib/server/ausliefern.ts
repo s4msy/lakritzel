@@ -11,11 +11,11 @@ const typVon = (name: string) => TYPEN[path.extname(name).toLowerCase()];
 
 export const istBild = (name: string) => !!typVon(name)?.startsWith('image/');
 
-/** Antwort mit einer Datei aus dem Notiz-Repo. `ort` ist ihr geprüfter Pfad auf der Platte. */
-export async function ausliefern(name: string, ort: string): Promise<Response> {
+/** Antwort mit einer Datei aus dem Notiz-Repo. `quelle` ist ihr geprüfter Pfad auf der Platte oder ihr Inhalt. */
+export async function ausliefern(name: string, quelle: string | Buffer): Promise<Response> {
 	const typ = typVon(name);
 	if (!typ) return json({ meldung: 'Dieser Dateityp wird nicht ausgeliefert' }, { status: 415 });
-	return new Response(new Uint8Array(await readFile(ort)), {
+	return new Response(new Uint8Array(typeof quelle === 'string' ? await readFile(quelle) : quelle), {
 		headers: {
 			'Content-Type': typ,
 			'Cache-Control': 'private, no-cache',

@@ -12,6 +12,7 @@ import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
 import { bilderAus } from '#lib/bild.ts';
 import { adresse, ansichten, type Umstand } from './ansichten.ts';
 import { befehl, linieHinaus, weiterAusgerichtet, zelleDarunter } from './befehle.ts';
+import { fundstellen } from './fundstellen.ts';
 import { lesen } from './lesen.ts';
 import { schema } from './schema.ts';
 import { schreiben, Vorlage } from './schreiben.ts';
@@ -177,11 +178,12 @@ export class Kritzelblatt {
 	#umstand: Umstand;
 	#plugins: Plugin[];
 	#vergleicher = vergleicher();
+	#fundstellen = fundstellen();
 
 	constructor(halter: HTMLElement, u: Omit<Umstand, 'neuZeichnen'>, r: Rueckrufe, nurLesen = false) {
 		this.#umstand = { ...u, neuZeichnen: new Set() };
 		this.#plugins = [
-			kuerzel, tasten(r.beiSpeichern, r.beiVerweis), keymap(baseKeymap), tableEditing(), history(), dropCursor({ class: 'einfuegemarke' }), gapCursor(), verzierung, schluss, this.#vergleicher.plugin
+			kuerzel, tasten(r.beiSpeichern, r.beiVerweis), keymap(baseKeymap), tableEditing(), history(), dropCursor({ class: 'einfuegemarke' }), gapCursor(), verzierung, schluss, this.#vergleicher.plugin, this.#fundstellen.plugin
 		];
 		const { doc, herkunft } = lesen('');
 		this.#vorlage = new Vorlage(herkunft, doc);
@@ -272,6 +274,15 @@ export class Kritzelblatt {
 	/** Hebt Änderungen gegenüber einer anderen Fassung hervor. Null schaltet das ab. */
 	vergleichen(v: Vergleich | null) {
 		this.#vergleicher.setze(this.view, v);
+	}
+
+	/** Hebt Suchtreffer hervor und liefert die Höhe des Treffers, der einer Quellzeile am nächsten ist. */
+	finden(muster: RegExp, zeile: number): number | null {
+		return this.#fundstellen.zeige(this.view, muster, this.hoehe(zeile));
+	}
+
+	fundeWeg() {
+		this.#fundstellen.weg(this.view);
 	}
 
 	#merke(herkunft: ReturnType<typeof lesen>['herkunft'], text: string) {

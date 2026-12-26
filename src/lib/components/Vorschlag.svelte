@@ -1,11 +1,8 @@
 <script lang="ts">
-	import { tick } from 'svelte';
 	import { api } from '#lib/api.ts';
-	import { KOPF } from '#lib/markdown.ts';
 	import type { Bescheid, Vorschlag } from '#lib/typen.ts';
-	import { stuecke, type Vergleich } from '#lib/vergleich.ts';
 	import { zeitpunkt } from '#lib/zeit.ts';
-	import Kritzeln from './Kritzeln.svelte';
+	import Unterschied from './Unterschied.svelte';
 
 	let {
 		dunkel,
@@ -19,17 +16,12 @@
 	} = $props();
 
 	let dialog: HTMLDialogElement;
-	let blatt = $state<Kritzeln>();
 	let ort = { id: '', nr: 0 };
 	let v = $state.raw<Vorschlag | null>(null);
 	let erledigt = $state(false);
 	let quelltext = $state(false);
 	let laeuft = $state(false);
 	let fehler = $state<string | null>(null);
-
-	const vergleich = $derived<Vergleich | null>(v && { basis: v.alt.inhalt, vorher: null });
-	const kopf = (text: string) => KOPF.exec(text)?.[0] ?? '';
-	const kopfNeu = $derived(!!v && kopf(v.alt.inhalt) !== kopf(v.neu.inhalt));
 
 	export async function oeffnen(id: string, nr: number) {
 		ort = { id, nr };
@@ -46,8 +38,6 @@
 			if (!(await vorher())) throw new Error('Erst müssen deine eigenen Änderungen auf dem Server sein. Versuch es gleich noch einmal.');
 			v = await api.vorschlag(ort.id, ort.nr);
 			erledigt = !v;
-			await tick();
-			if (v) blatt?.laden(v.neu.inhalt);
 		} catch (e) {
 			fehler = (e as Error).message;
 		} finally {
@@ -75,10 +65,6 @@
 	}
 </script>
 
-{#snippet text(alt: string, neu: string)}
-	<pre>{#each stuecke(neu, alt) as s, i (i)}{#if s.art === 'gleich'}{s.text}{:else if s.art === 'weg'}<del class="vgl-weg">{s.text}</del>{:else}<ins class="vgl-neu">{s.text}</ins>{/if}{/each}</pre>
-{/snippet}
-
 <dialog bind:this={dialog} aria-labelledby="vorschlagtitel">
 	<header>
 		<h2 id="vorschlagtitel">{v ? `Änderungen von ${v.name}` : erledigt ? 'Nichts mehr offen' : 'Änderungen werden geladen …'}</h2>
@@ -96,16 +82,7 @@
 	{/if}
 	<div class="inhalt">
 		{#if erledigt}<p class="hinweis">Diese Änderungen stehen schon in deiner Notiz.</p>{/if}
-		{#if v && !quelltext && kopfNeu}
-			<section class="kopfbereich" aria-label="Änderungen im Kopfbereich">
-				<h3>Kopfbereich</h3>
-				{@render text(kopf(v.alt.inhalt), kopf(v.neu.inhalt))}
-			</section>
-		{/if}
-		{#if v}
-			<div class="blatt" hidden={quelltext}><Kritzeln bind:this={blatt} pfad={v.pfad} {dunkel} nurLesen {vergleich} /></div>
-			{#if quelltext}{@render text(v.alt.inhalt, v.neu.inhalt)}{/if}
-		{/if}
+		{#if v}<Unterschied pfad={v.pfad} {dunkel} alt={v.alt.inhalt} neu={v.neu.inhalt} {quelltext} />{/if}
 	</div>
 	<footer>
 		<button onclick={() => dialog.close()}>{v ? 'Später' : 'Schließen'}</button>
@@ -172,27 +149,6 @@
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
-	}
-	.inhalt .blatt {
-		height: 100%;
-	}
-	.inhalt .kopfbereich + .blatt {
-		height: auto;
-	}
-	h3 {
-		margin: var(--space-3) var(--space-4) 0;
-		font-size: 1rem;
-		color: var(--color-muted);
-	}
-	.kopfbereich {
-		border-bottom: 1px solid var(--color-border);
-	}
-	pre {
-		margin: 0;
-		padding: var(--space-3) var(--space-4);
-		font: 0.95rem/1.6 'Atkinson Hyperlegible Mono Variable', monospace;
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
 	}
 	footer {
 		display: flex;

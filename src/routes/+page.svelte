@@ -6,18 +6,22 @@
 	import { api, ApiFehler, ohneVerbindung } from '#lib/api.ts';
 	import { baum, type Ordner, ordnerVon } from '#lib/baum.ts';
 	import Farbschalter from '#lib/components/Farbschalter.svelte';
+	import Fundliste from '#lib/components/Fundliste.svelte';
 	import Laufname from '#lib/components/Laufname.svelte';
 	import Schreibflaeche from '#lib/components/Schreibflaeche.svelte';
 	import Symbol, { type Symbolname } from '#lib/components/Symbol.svelte';
 	import Teilen from '#lib/components/Teilen.svelte';
 	import Vorlagen from '#lib/components/Vorlagen.svelte';
 	import Vorschlag from '#lib/components/Vorschlag.svelte';
+	import Zeitmaschine from '#lib/components/Zeitmaschine.svelte';
 	import { ANSICHTEN, BILDLAGER, SCHMAL, SENDEN, type Ansicht } from '#lib/constants.ts';
 	import { istPraesentation, praesentationSetzen } from '#lib/kopfbereich.ts';
 	import { Lager, type Nachricht, textVon } from '#lib/lager.ts';
 	import { pruefeNotizPfad } from '#lib/pfade.ts';
+	import { type Fund, type Fundnotiz, imNamen, kopfzeilen, muster, type Stelle, Suche, suchwoerter } from '#lib/suche.ts';
 	import { MINUTE, takte } from '#lib/takt.ts';
 	import type { Bescheid, ExportStatus, Fassung, Serverstand } from '#lib/typen.ts';
+	import { zeitpunkt } from '#lib/zeit.ts';
 
 	/** So lange nach dem letzten Tastendruck geht der Text zum Server. Auf dem Gerät liegt er sofort. */
 	const SENDEPAUSE = 1200;
@@ -69,6 +73,7 @@
 	let vorlagen = $state<Vorlagen>();
 	let teilen = $state<Teilen>();
 	let vorschlag = $state<Vorschlag>();
+	let zeitmaschine = $state<Zeitmaschine>();
 	/** Aktionen der Notiz: auf breiten Schirmen eine Reihe Knöpfe, auf schmalen ein Menü */
 	let mehr = $state<HTMLElement>();
 	let listenfeld: HTMLElement;
@@ -83,8 +88,8 @@
 	const schmutzig = $derived(pfad !== null && text !== gesichert);
 	const uebertragen = $derived(!schmutzig && (pfad === null || !offene.includes(pfad)));
 	const stand = $derived(pdfLaeuft ? 'Exportiert …' : uebertragen ? 'Gespeichert' : offline && dauerhaft && !schmutzig ? 'Offline gesichert' : 'Ungespeichert');
-	const suche = $derived(filter.trim().toLocaleLowerCase('de'));
-	const treffer = $derived(suche ? liste.filter((p) => p.toLocaleLowerCase('de').includes(suche)) : liste);
+	const suche = $derived(suchwoerter(filter));
+	const treffer = $derived(suche.length ? liste.filter((p) => imNamen(p, suche)) : liste);
 	const wurzel = $derived(baum(treffer));
 	const syncText = $derived.by(() => {
 		if (offline) return !offene.length ? 'Offline' : offene.length === 1 ? 'Offline, 1 Notiz wartet' : `Offline, ${offene.length} Notizen warten`;
@@ -213,6 +218,7 @@
 			await auffrischen();
 			return;
 		}
+		if (imText) sucheBald(500, true);
 		if (n.pfade.some((p) => !liste.includes(p)) || !dauerhaft) liste = await lager.liste();
 		if (pfad && n.pfade.includes(pfad)) await auffrischen();
 	}
@@ -259,6 +265,7 @@
 			leiste = false;
 			await tick();
 			flaeche?.laden(text);
+			void springen();
 			void exportStand();
 			// Was sich während des Ladens getan hat
 			void auffrischen();
@@ -298,6 +305,65 @@
 			localStorage.setItem('zugeklappt', JSON.stringify(zugeklappt));
 		});
 	});
+
+	/* ---------- Suche im Text der Notizen ---------- */
+
+	/** Einzelne Buchstaben stehen in jeder Notiz. */
+	const imText = $derived(suche.join('').length > 1);
+	/** `null`: noch nicht gesucht */
+	let funde = $state.raw<Fundnotiz[] | null>(null);
+	let volltext: Suche | null = null;
+	let suchtimer: ReturnType<typeof setTimeout> | undefined;
+	let suchlauf = 0;
+	/** Hierhin geht es, sobald die Notiz geladen ist. */
+	let sprung: { pfad: string; zeile: number; muster: RegExp } | null = null;
+
+	/** Alle Notizen liegen im Lager, gesucht wird deshalb auf dem Gerät. Das geht auch ohne Netz. */
+	async function suchen(neuLesen: boolean) {
+		const lauf = ++suchlauf;
+		if (!volltext || neuLesen) {
+			const alle = await lager.alle();
+			if (lauf !== suchlauf) return;
+			(volltext ??= new Suche()).setze(alle);
+		}
+		funde = volltext.finde(suche);
+	}
+
+	function sucheBald(warten: number, neuLesen = false) {
+		clearTimeout(suchtimer);
+		suchtimer = setTimeout(() => suchen(neuLesen).catch(melde), warten);
+	}
+
+	$effect(() => {
+		void suche;
+		if (imText) return sucheBald(120);
+		clearTimeout(suchtimer);
+		suchlauf++;
+		funde = volltext = sprung = null;
+		untrack(() => flaeche)?.finde(null);
+	});
+
+	async function zurStelle(p: string, stelle: Stelle, e: MouseEvent) {
+		// In einem neuen Tab geht die Notiz ganz normal auf.
+		if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+		sprung = { pfad: p, zeile: stelle.zeile, muster: muster(suche) };
+		leiste = false;
+		if (p !== pfad) return;
+		e.preventDefault();
+		await springen();
+	}
+
+	async function springen() {
+		const s = sprung;
+		sprung = null;
+		if (s?.pfad !== pfad || !s) return flaeche?.finde(null);
+		// Das Blatt richtet sich erst nach dem Laden ein.
+		await tick();
+		await new Promise(requestAnimationFrame);
+		if (s.pfad !== pfad) return;
+		const fund: Fund = { muster: s.muster, zeile: s.zeile, kopf: s.zeile < kopfzeilen(text) };
+		flaeche?.finde(fund);
+	}
 
 	/* ---------- Stand des Servers ---------- */
 
@@ -374,6 +440,7 @@
 		document.addEventListener('visibilitychange', sicht);
 		return () => {
 			taub();
+			clearTimeout(suchtimer);
 			takt?.halt();
 			removeEventListener('online', verbunden);
 			removeEventListener('offline', getrennt);
@@ -475,6 +542,21 @@
 	async function entschieden(art: Bescheid['art'], wer: string) {
 		await serverNeuLesen();
 		hinweis = art === 'angenommen' ? `Die Änderungen von ${wer} stehen jetzt in der Notiz.` : `Die Änderungen von ${wer} sind abgelehnt. Deine Notiz ist unverändert.`;
+	}
+
+	/* ---------- Frühere Fassungen und Papierkorb ---------- */
+
+	function fassungEinsetzen(p: string, alt: string, zeit: string) {
+		if (p !== pfad) throw new Error('Diese Notiz ist nicht mehr geöffnet.');
+		textUebernehmen(alt);
+		hinweis = `Fassung zurückgeholt (${zeitpunkt(zeit)}). Dein Text von eben steht jetzt selbst unter „Fassungen“.`;
+	}
+
+	async function notizZurueck(p: string) {
+		await abgleich.lesen(p);
+		liste = await lager.liste();
+		await goto(adresse(p));
+		hinweis = `„${name(p)}“ ist wieder da.`;
 	}
 
 	/* ---------- Anlegen, umbenennen, löschen ---------- */
@@ -622,9 +704,9 @@
 	{/if}
 	{#each o.unter as u (u.pfad)}
 		<!-- Beim Suchen sind alle Treffer zu sehen, egal was zugeklappt ist. -->
-		{const offen = $derived(!!suche || !zugeklappt.includes(u.pfad))}
+		{const offen = $derived(!!suche.length || !zugeklappt.includes(u.pfad))}
 		<h2 class={{ aktiv: !offen && pfad?.startsWith(`${u.pfad}/`) }}>
-			<button aria-expanded={offen} disabled={!!suche} onclick={() => klappen(u.pfad)}><Symbol name="klappen" /><Laufname text={u.name} /></button>
+			<button aria-expanded={offen} disabled={!!suche.length} onclick={() => klappen(u.pfad)}><Symbol name="klappen" /><Laufname text={u.name} /></button>
 		</h2>
 		{#if offen}<div class="unter">{@render inhalt(u)}</div>{/if}
 	{/each}
@@ -638,18 +720,27 @@
 <div class={['app', { leiste }]}>
 	<nav aria-label="Notizen">
 		<div class="navkopf">
-			<input type="search" placeholder="Notiz suchen" aria-label="Notiz suchen" bind:value={filter} />
+			<input type="search" placeholder="Notizen durchsuchen" aria-label="Notizen durchsuchen" bind:value={filter} />
 			<button class="haupt" onclick={() => dialogOeffnen('neu')}>Neu</button>
 		</div>
+		<p class="ansage" role="status">{funde ? (new Set([...treffer, ...funde.map((f) => f.pfad)]).size || 'Keine') + ' Notizen gefunden' : ''}</p>
 		<div class="liste" bind:this={listenfeld} tabindex="-1">
-			{#if treffer.length}{@render inhalt(wurzel)}
-			{:else}<p class="leer">{suche ? 'Keine Notiz mit diesem Namen.' : 'Noch keine Notizen.'}</p>{/if}
+			{#if treffer.length}
+				{#if funde?.length}<h2 class="art">Im Namen</h2>{/if}
+				{@render inhalt(wurzel)}
+			{:else if !suche.length}<p class="leer">Noch keine Notizen.</p>
+			{:else if !imText || funde?.length === 0}<p class="leer">Nichts gefunden.</p>{/if}
+			{#if funde?.length}
+				<h2 class="art">Im Text</h2>
+				<Fundliste {funde} {pfad} {adresse} beiStelle={zurStelle} />
+			{/if}
 		</div>
 		<div class="navfuss">
 			<button class="sync" onclick={abgleichen} disabled={sync?.zustand === 'laeuft' && !offline} title="Jetzt abgleichen">
 				<span class="punkt {offline ? '' : sync?.zustand}"></span>{syncText || 'Abgleichen'}
 			</button>
 			<Farbschalter {dunkel} beiWechsel={farbwechsel} />
+			<button class="papierkorb" onclick={() => zeitmaschine?.papierkorb()} disabled={offline} aria-label="Papierkorb" title={offline ? NUR_ONLINE : 'Papierkorb'}><Symbol name="eimer" /></button>
 			<a class="knopf schild" href="/sicherheit" aria-label="Sicherheit" title="Anmeldung absichern"><Symbol name="schild" /></a>
 			<form method="POST" action="/logout" onsubmit={abmelden}><button>Abmelden</button></form>
 		</div>
@@ -686,7 +777,8 @@
 						pdfLaeuft || offline
 					)}
 					{@render aktion('tex', 'TeX', offline ? NUR_ONLINE : undefined, () => exportieren('tex'), pdfLaeuft || offline)}
-					{#if offline}<p>Vorlage, PDF und TeX gehen erst wieder mit Netz.</p>{/if}
+					{@render aktion('fassungen', 'Fassungen', offline ? NUR_ONLINE : 'Frühere Fassungen ansehen und zurückholen', () => zeitmaschine?.fassungen(pfad!, () => text), offline)}
+					{#if offline}<p>Fassungen, Vorlage, PDF und TeX gehen erst wieder mit Netz.</p>{/if}
 				</div>
 			{/if}
 		</header>
@@ -741,6 +833,7 @@
 <Vorlagen bind:this={vorlagen} beiUebernahme={textUebernehmen} />
 <Teilen bind:this={teilen} beiAenderung={serverNeuLesen} beiVorschlag={(id, nr) => vorschlag?.oeffnen(id, nr)} />
 <Vorschlag bind:this={vorschlag} {dunkel} vorher={speichern} beiEntscheidung={entschieden} />
+<Zeitmaschine bind:this={zeitmaschine} {dunkel} vorher={speichern} beiFassung={fassungEinsetzen} beiNotiz={notizZurueck} />
 
 <dialog bind:this={dialog} aria-labelledby="dialogtitel">
 	<form onsubmit={dialogAusfuehren}>
@@ -748,7 +841,7 @@
 			{dialogArt === 'neu' ? 'Neue Notiz' : dialogArt === 'umbenennen' ? 'Notiz umbenennen' : 'Notiz löschen?'}
 		</h2>
 		{#if dialogArt === 'loeschen'}
-			<p>„{dialogPfad.replace(/\.md$/i, '')}“ verschwindet aus der Liste. Bilder, die nur hier vorkommen, werden mitgelöscht. {#if sync?.geteilt[dialogPfad] !== undefined}Freigabelinks enden damit. {/if}In der Git-Historie bleibt alles erhalten.</p>
+			<p>„{dialogPfad.replace(/\.md$/i, '')}“ verschwindet aus der Liste. Bilder, die nur hier vorkommen, werden mitgelöscht. {#if sync?.geteilt[dialogPfad] !== undefined}Freigabelinks enden damit. {/if}Aus dem Papierkorb unten in der Liste holst du alles wieder zurück.</p>
 		{:else}
 			<label for="dialogname">Name, mit / für Ordner</label>
 			<input id="dialogname" bind:value={dialogName} placeholder="Ordner/Name" required autocomplete="off" />
@@ -774,12 +867,16 @@
 		background: var(--color-surface);
 		border-right: 1px solid var(--color-border);
 	}
-	.navkopf,
+	.papierkorb,
 	.schild {
 		display: inline-flex;
 		align-items: center;
+		justify-content: center;
+		width: 2.5rem;
+		padding: 0;
 		color: inherit;
 	}
+	.navkopf,
 	.navfuss {
 		display: flex;
 		gap: var(--space-2);
@@ -823,6 +920,18 @@
 		margin: var(--space-1) 0 0;
 		font-size: 0.9rem;
 		color: var(--color-muted);
+	}
+	.liste h2.art {
+		padding: var(--space-2) var(--space-2) 0;
+	}
+	/* Nur für Vorleseprogramme */
+	.ansage {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
 	}
 	.liste h2.aktiv {
 		color: var(--color-primary);

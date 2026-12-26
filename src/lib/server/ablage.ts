@@ -3,9 +3,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import { access, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { Fassung, SpeicherErgebnis, SyncStatus } from '#lib/typen.ts';
+import type { Altfassung, Fassung, SpeicherErgebnis, SyncStatus } from '#lib/typen.ts';
 import { BILDORDNER } from '#lib/constants.ts';
 import { einbindungen } from './einbindungen.ts';
+import { bilderVon, BILDWEGE, bildUmbenennen, type Eintrag, entziffern, fassungenVon, geloeschteVon, LOG, wegeAnpassen } from './historie.ts';
 import { bildname, innerhalb, pruefeNotizPfad, PfadFehler, pruefePfad } from './pfade.ts';
 import { schloss } from './schloss.ts';
 
@@ -24,9 +25,6 @@ export class Belegt extends Error {}
 
 export const hash = (inhalt: string | Buffer) => createHash('sha256').update(inhalt).digest('hex');
 
-/** Weg von einer Notiz zum Bildordner */
-const zumBildordner = (notiz: string) => `${'../'.repeat(notiz.split('/').length - 1)}${BILDORDNER}/`;
-
 const existiert = (p: string) => access(p).then(() => true, () => false);
 
 /** Notizordner mit Git dahinter. Der Dateistand ist immer die Wahrheit, Git folgt ihm. */
@@ -37,6 +35,8 @@ export class Ablage {
 	readonly #abgleich = schloss();
 	#timer: NodeJS.Timeout | undefined;
 	#status: SyncStatus;
+	/** Gelesene Historie, gültig bis zum nächsten Commit */
+	#historie: { kopf: string; log: Promise<Eintrag[]> } | null = null;
 
 	constructor(optionen: AblageOptionen) {
 		this.#o = optionen;
@@ -169,19 +169,23 @@ export class Ablage {
 		const jpg = daten.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'));
 		if (!png && !jpg) throw new PfadFehler('Nur PNG und JPG lassen sich ablegen');
 		const name = bildname(original);
-		return this.#dateien(async () => {
-			for (let n = 1; ; n++) {
-				const rel = `${BILDORDNER}/${name}${n > 1 ? `-${n}` : ''}.${png ? 'png' : 'jpg'}`;
-				const da = await readFile(await innerhalb(this.ordner, rel)).catch((e) => {
-					if (e.code === 'ENOENT') return null;
-					throw e;
-				});
-				if (da?.equals(daten)) return rel;
-				if (da) continue;
-				await this.#schreiben(rel, daten);
-				return rel;
-			}
-		});
+		return this.#dateien(() => this.#bildSchreiben(`${BILDORDNER}/${name}.${png ? 'png' : 'jpg'}`, daten));
+	}
+
+	/** Schreibt ein Bild unter seinem Namen. Steht dort schon ein anderes, bekommt es eine Nummer. */
+	async #bildSchreiben(wunsch: string, daten: Buffer): Promise<string> {
+		const { dir, name, ext } = path.posix.parse(wunsch);
+		for (let n = 1; ; n++) {
+			const rel = `${dir}/${name}${n > 1 ? `-${n}` : ''}${ext}`;
+			const da = await readFile(await innerhalb(this.ordner, rel)).catch((e) => {
+				if (e.code === 'ENOENT') return null;
+				throw e;
+			});
+			if (da?.equals(daten)) return rel;
+			if (da) continue;
+			await this.#schreiben(rel, daten);
+			return rel;
+		}
 	}
 
 	/** Name für die Kopie. Kam dieselbe Eingabe schon einmal an, nur die Antwort nicht zurück, ist es die vorhandene. */
@@ -237,14 +241,17 @@ export class Ablage {
 			const ziel = await innerhalb(this.ordner, pruefeNotizPfad(nach));
 			if (!(await existiert(quelle))) throw new NichtGefunden('Notiz nicht gefunden');
 			if (await existiert(ziel)) throw new Belegt('Unter diesem Namen gibt es schon eine Notiz');
+			// Umzüge bekommen einen eigenen Commit. Nur so erkennt Git sie später sicher wieder.
+			await this.#festhalten();
 			await mkdir(path.dirname(ziel), { recursive: true });
 			await rename(quelle, ziel);
-			// In einem anderen Ordner führt der Weg zu den Bildern anders entlang.
-			const [alt, neu] = [zumBildordner(von), zumBildordner(nach)];
-			if (alt !== neu) {
-				const inhalt = await readFile(ziel, 'utf8');
-				const angepasst = inhalt.replaceAll(`](${alt}`, `](${neu}`).replaceAll(`](<${alt}`, `](<${neu}`);
-				if (angepasst !== inhalt) await this.#schreiben(pruefeNotizPfad(nach), angepasst);
+			const [alt, neu] = [pruefeNotizPfad(von), pruefeNotizPfad(nach)];
+			await this.#festhalten(`Umbenannt: ${neu}`);
+			const inhalt = await readFile(ziel, 'utf8');
+			const angepasst = wegeAnpassen(inhalt, alt, neu);
+			if (angepasst !== inhalt) {
+				await this.#schreiben(neu, angepasst);
+				await this.#festhalten(`${BILDWEGE}${neu}`);
 			}
 			this.#vergissKonflikt(von);
 		});
@@ -279,9 +286,103 @@ export class Ablage {
 			const ziel = await innerhalb(this.ordner, p);
 			const { inhalt } = await this.lesen(p);
 			const bilder = await this.#eigeneBilder(p, inhalt);
+			// Was gerade erst geschrieben wurde, steht sonst in keinem Commit und wäre mit dem Löschen verloren.
+			await this.#commit();
 			await rm(ziel);
 			for (const b of bilder) await rm(await innerhalb(this.ordner, b), { force: true });
+			await this.#festhalten(`Gelöscht: ${p}`);
 			this.#vergissKonflikt(rel);
+		});
+	}
+
+	/* ---------- Frühere Fassungen und Gelöschtes ---------- */
+
+	/** Die Historie samt allem, was bis eben geschrieben wurde. Leer, solange es keinen Commit gibt. */
+	async #log(): Promise<Eintrag[]> {
+		await this.#dateien(() => this.#commit());
+		const kopf = await this.#ref('HEAD');
+		if (!kopf) return [];
+		if (this.#historie?.kopf !== kopf) {
+			const log = this.#git(LOG).then((b) => entziffern(b.toString()));
+			this.#historie = { kopf, log };
+			log.catch(() => (this.#historie = null));
+		}
+		return this.#historie!.log;
+	}
+
+	get #ich() {
+		return `${this.#o.autorName} <${this.#o.autorEmail}>`;
+	}
+
+	async fassungen(rel: string): Promise<Altfassung[]> {
+		const p = pruefeNotizPfad(rel);
+		await this.lesen(p);
+		const log = await this.#log();
+		const heute = await this.#gitText('rev-parse', '--verify', '--quiet', `HEAD:${p}`).catch(() => '');
+		return fassungenVon(log, p, heute, this.#ich);
+	}
+
+	async geloeschte(): Promise<Altfassung[]> {
+		const log = await this.#log();
+		return geloeschteVon(log, await this.liste(), this.#ich).filter((f) => {
+			try {
+				return pruefeNotizPfad(f.pfad) === f.pfad;
+			} catch {
+				return false;
+			}
+		});
+	}
+
+	/** Inhalt einer Datei, wie er in einem Commit steht */
+	async alteDatei(commit: string, rel: string): Promise<Buffer> {
+		const p = pruefePfad(rel);
+		if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(commit)) throw new PfadFehler('Ungültige Fassung');
+		return this.#git(['cat-file', 'blob', `${commit}:${p}`]).catch(() => {
+			throw new NichtGefunden('Diese Fassung gibt es nicht mehr');
+		});
+	}
+
+	/** Eine frühere Fassung der Notiz `rel`, die damals `damals` hieß. Die Wege zu den Bildern passen zum heutigen Ort. */
+	async alteFassung(rel: string, commit: string, damals: string): Promise<string> {
+		const [p, alt] = [pruefeNotizPfad(rel), pruefeNotizPfad(damals)];
+		return wegeAnpassen((await this.alteDatei(commit, alt)).toString('utf8'), alt, p);
+	}
+
+	/** Legt fehlende Bilder einer früheren Fassung wieder ab. Liefert den Text, in dem ihre Namen stimmen. */
+	async #bilderHolen(rel: string, commit: string, inhalt: string): Promise<string> {
+		const damals = (await this.#git(['ls-tree', '-r', '-z', '--name-only', commit, '--', `${BILDORDNER}/`])).toString().split('\0');
+		let text = inhalt;
+		for (const [name, datei] of bilderVon(rel, inhalt, new Set(damals.filter(Boolean)))) {
+			const jetzt = await this.#bildSchreiben(datei, await this.alteDatei(commit, datei));
+			// Unter dem Namen liegt inzwischen ein anderes Bild.
+			if (jetzt !== datei) text = bildUmbenennen(text, name, name.replace(/[^/]*$/, path.posix.basename(jetzt)));
+		}
+		return text;
+	}
+
+	/**
+	 * Bereitet eine frühere Fassung zum Einsetzen vor: Der jetzige Stand kommt in die Historie, die Bilder kommen zurück.
+	 * Den Text setzt der Editor ein, damit sich der Schritt dort rückgängig machen lässt.
+	 */
+	fassungHolen(rel: string, commit: string, damals: string): Promise<string> {
+		return this.#dateien(async () => {
+			const p = pruefeNotizPfad(rel);
+			await this.lesen(p);
+			const inhalt = await this.alteFassung(p, commit, damals);
+			await this.#commit();
+			return this.#bilderHolen(p, commit, inhalt);
+		});
+	}
+
+	/** Stellt eine gelöschte Notiz samt ihren Bildern wieder her. */
+	wiederherstellen(rel: string, commit: string): Promise<void> {
+		return this.#dateien(async () => {
+			const p = pruefeNotizPfad(rel);
+			if (await existiert(await innerhalb(this.ordner, p))) throw new Belegt('Unter diesem Namen gibt es schon wieder eine Notiz');
+			const inhalt = await this.alteFassung(p, commit, p);
+			await this.#festhalten();
+			await this.#schreiben(p, await this.#bilderHolen(p, commit, inhalt));
+			await this.#festhalten(`Zurückgeholt: ${p}`);
 		});
 	}
 
@@ -373,11 +474,16 @@ export class Ablage {
 		if (this.#status.zustand === 'aktuell') this.#status = { ...this.#status, zustand: 'offen' };
 	}
 
-	async #commit() {
+	/** Commit, der auch ausfallen darf. Dann nimmt der nächste Abgleich die Änderungen mit und meldet den Fehler. */
+	#festhalten(betreff?: string) {
+		return this.#commit(betreff).catch((e) => console.error('Commit fehlgeschlagen:', (e as Error).message));
+	}
+
+	async #commit(betreff?: string) {
 		await this.#git(['add', '-A']);
 		const namen = (await this.#git(['diff', '--cached', '--name-only', '-z'])).toString().split('\0').filter(Boolean);
 		if (!namen.length) return;
-		const betreff = namen.length === 1 ? `${namen[0].startsWith(`${BILDORDNER}/`) ? 'Bild' : 'Notiz'}: ${namen[0]}` : `${namen.length} Dateien geändert`;
+		betreff ??= namen.length === 1 ? `${namen[0].startsWith(`${BILDORDNER}/`) ? 'Bild' : 'Notiz'}: ${namen[0]}` : `${namen.length} Dateien geändert`;
 		await this.#git(['commit', '-q', '-m', betreff]);
 	}
 

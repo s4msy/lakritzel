@@ -4,7 +4,7 @@ import type {
 import { alsUrl } from './pfade.ts';
 import type { Folie } from './folien.ts';
 import type {
-	Bescheid, ExportStatus, Fassung, Freigabe, Gastnotiz, GastSync, GastSyncErgebnis, Recht, Serverstand, SpeicherErgebnis, Vorlage, Vorschlag
+	Altfassung, Bescheid, ExportStatus, Fassung, Freigabe, Gastnotiz, GastSync, GastSyncErgebnis, Recht, Serverstand, SpeicherErgebnis, Vorlage, Vorschlag
 } from './typen.ts';
 
 export class ApiFehler extends Error {
@@ -73,6 +73,15 @@ export const api = {
 		ruf<SpeicherErgebnis>(note(pfad), 'PUT', { inhalt, basis, basisInhalt }, { keepalive, frist: 30_000 }),
 	umbenennen: (pfad: string, nach: string) => ruf<{ pfad: string }>(note(pfad), 'PATCH', { nach }),
 	loeschen: (pfad: string) => ruf<object>(note(pfad), 'DELETE'),
+	fassungen: (pfad: string) => ruf<Altfassung[]>(`/api/history/${alsUrl(pfad)}`),
+	alteFassung: (pfad: string, f: Altfassung) =>
+		ruf<{ inhalt: string }>(`/api/versions/${f.commit}/note/${alsUrl(pfad)}?as=${encodeURIComponent(f.pfad)}`),
+	/** Bringt die Bilder zurück und liefert den Text, der in die Notiz gehört. */
+	fassungHolen: (pfad: string, f: Altfassung) =>
+		ruf<{ inhalt: string }>(`/api/versions/${f.commit}/note/${alsUrl(pfad)}?as=${encodeURIComponent(f.pfad)}`, 'POST'),
+	alteDateien: (commit: string) => `/api/versions/${commit}/files/`,
+	geloeschte: () => ruf<Altfassung[]>('/api/trash'),
+	wiederherstellen: ({ pfad, commit }: Altfassung) => ruf<{ pfad: string }>('/api/trash', 'POST', { pfad, commit }),
 	status: () => ruf<Serverstand>('/api/status', 'GET', undefined, { frist: 8_000 }),
 	quittieren: () => ruf<Serverstand>('/api/status', 'DELETE'),
 	abgleichen: () => ruf<Serverstand>('/api/sync', 'POST'),

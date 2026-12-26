@@ -5,6 +5,7 @@
 	import { befehl, lage, type Auftrag, type Lage } from '#lib/kritzeln/befehle.ts';
 	import { Kritzelblatt } from '#lib/kritzeln/editor.ts';
 	import { A4, papierVon, seiten } from '#lib/papier.ts';
+	import type { Fund } from '#lib/suche.ts';
 	import type { Vergleich } from '#lib/vergleich.ts';
 	import type { Zoom } from '#lib/zoom.svelte.ts';
 
@@ -136,6 +137,19 @@
 		if (!halter?.offsetParent || !blatt) return;
 		if (zeile <= 0) halter.scrollTo(0, 0);
 		else halter.scrollTop += blatt.hoehe(zeile) - halter.getBoundingClientRect().top;
+	}
+
+	/** Hebt Suchtreffer hervor und rollt zu dem an der Quellzeile. Null hebt nichts mehr hervor. */
+	export function finde(fund: Fund | null) {
+		if (!blatt) return;
+		if (!fund) return blatt.fundeWeg();
+		const y = blatt.finden(fund.muster, fund.zeile);
+		if (!halter.offsetParent) return;
+		const oben = halter.getBoundingClientRect().top;
+		const ziel = blatt.hoehe(fund.zeile);
+		// Steht der Treffer im Kopfbereich oder in einer Formel, ist er hier nicht markiert. Dann zählt die Zeile.
+		const nah = y !== null && Math.abs(y - ziel) < halter.clientHeight ? y : ziel;
+		halter.scrollTop += (fund.kopf ? -halter.scrollTop : nah - oben - halter.clientHeight / 3);
 	}
 
 	const obereZeile = () => (halter.scrollTop <= 0 ? 0 : blatt!.zeile(halter.getBoundingClientRect().top));

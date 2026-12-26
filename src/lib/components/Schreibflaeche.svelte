@@ -4,6 +4,7 @@
 	import { aufbereiten } from '#lib/bild.ts';
 	import type { Ansicht } from '#lib/constants.ts';
 	import { adresse } from '#lib/kritzeln/ansichten.ts';
+	import type { Fund } from '#lib/suche.ts';
 	import type { Vergleich } from '#lib/vergleich.ts';
 	import { Zoom } from '#lib/zoom.svelte.ts';
 	import type { Auftrag, Lage, Tabellenbefehl } from '#lib/kritzeln/befehle.ts';
@@ -62,6 +63,7 @@
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	function ausText(neu: string) {
+		weitergeschrieben();
 		text = neu;
 		offen = true;
 		clearTimeout(timer);
@@ -77,6 +79,7 @@
 	}
 
 	function ausKritzeln(neu: string) {
+		weitergeschrieben();
 		text = neu;
 		editor.aktualisieren(neu);
 		beiAenderung(neu);
@@ -97,6 +100,8 @@
 		if (ansicht === 'beides') (seite === 'text' ? kritzeln : editor).zeige(zeile);
 	}
 
+	let nichtRollen = () => {};
+
 	// Beim Wechsel der Ansicht bleibt die Stelle im Text stehen.
 	$effect(() => {
 		void ansicht;
@@ -108,10 +113,11 @@
 		const bild = requestAnimationFrame(rolle);
 		// Eine eben noch verborgene Seite misst ihre Zeilen erst nach dem Einblenden.
 		const spaeter = setTimeout(rolle, 120);
-		return () => {
+		nichtRollen = () => {
 			cancelAnimationFrame(bild);
 			clearTimeout(spaeter);
 		};
+		return nichtRollen;
 	});
 
 	/** Merkt sich, auf welcher Seite gerade gearbeitet wird. */
@@ -141,6 +147,28 @@
 		text = neu;
 		editor.aktualisieren(neu);
 		kritzeln.aktualisieren(neu);
+	}
+
+	let gefunden = false;
+
+	/** Hebt Suchtreffer hervor und rollt dorthin. Null hebt nichts mehr hervor. */
+	export function finde(fund: Fund | null) {
+		if (!fund && !gefunden) return;
+		gefunden = !!fund;
+		if (fund) {
+			nachziehen();
+			nichtRollen();
+		}
+		// Nebeneinander führt eine Seite, die andere rollt mit.
+		fuehrt = 'kritzeln';
+		editor.finde(fund);
+		kritzeln.finde(fund);
+	}
+
+	/** Wer schreibt, hat gefunden, was er suchte. */
+	function weitergeschrieben() {
+		// Der Editor steckt hier noch mitten in seiner Änderung.
+		if (gefunden) queueMicrotask(() => finde(null));
 	}
 
 	function kopfUebernehmen(neu: string) {

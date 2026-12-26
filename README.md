@@ -69,6 +69,8 @@ fontsize: 12pt
 
 Teilen, Umbenennen (Stift) und Löschen (Mülleimer) stehen in der Notizliste neben jeder Notiz, mit der Maus erscheinen sie beim Überfahren. Zu lange Namen laufen dabei durch, am Handy schiebst du sie mit dem Finger zur Seite. Ordner lassen sich dort mit einem Klick auf ihren Namen auf- und zuklappen, das merkt sich jedes Gerät für sich. Beim Öffnen einer Notiz klappt ihr Ordner auf, beim Suchen erscheinen alle Treffer. Am Handy stecken Präsentieren, Vorlage, PDF und TeX im Menü ⋮ oben rechts.
 
+Das Suchfeld über der Liste findet Notizen am Namen und am Inhalt. Mehrere Wörter müssen alle vorkommen, egal wo, in Anführungszeichen zählt die genaue Wortfolge: `"neue Heizung"`. Groß- und Kleinschreibung ist egal, Markdown-Zeichen stören nicht. Unter „Im Text“ führt jede Stelle direkt dorthin, die Treffer sind in der Notiz markiert, bis du weiterschreibst oder das Suchfeld leerst. Gesucht wird auf dem Gerät, also auch ohne Netz und in Text, der noch nicht auf dem Server ist.
+
 In „Beides“ rollen beide Seiten gemeinsam, egal auf welcher du scrollst. Die Werkzeugleiste wirkt dort, wo zuletzt geschrieben wurde. In Tabellen, Links, Formeln und Codeblöcken erscheinen unten passende Werkzeuge. Links öffnen sich mit Strg+Klick. Wer Markdown kennt, tippt es im Kritzeln einfach: `# `, `- `, `[ ] `, `**fett**` und `$x^2$` werden sofort umgesetzt.
 
 Absätze und Überschriften lassen sich linksbündig, zentriert oder rechtsbündig setzen, auch in Folien und PDF. In Tabellen gelten die drei Knöpfe für die ganze Spalte. Markdown selbst kennt keine Ausrichtung, deshalb steht in der Datei die Schreibweise von Pandoc, mit Leerzeile davor:
@@ -81,7 +83,7 @@ Dein Text
 
 `right` setzt rechts, links ist der Normalfall und braucht nichts. Andere Programme zeigen die `:::`-Zeilen meist als Text. Listen bleiben links, und wo der Dokumenttitel steht, bestimmt die PDF-Vorlage.
 
-Bilder kommen über den Bild-Knopf, per Ziehen oder mit Strg+V in die Notiz. Sie landen im Ordner `images` des Notiz-Repos, der mit dem ersten Bild entsteht. Damit sie auch ins PDF kommen, wird alles zu PNG oder JPG, animierte GIFs werden also zum Standbild. Fotos werden auf 2560 Pixel verkleinert und verlieren Aufnahmedaten wie den Standort. Ein Klick auf ein Bild zeigt unten Knöpfe für Breite, Beschreibung und Austausch. Die Breite steht als `{width=50%}` hinter dem Bild und gilt auch in Folien und PDF. Mit einer Notiz verschwinden auch ihre Bilder aus `images`, sofern keine andere Notiz sie verwendet. Löschst du nur das Bild aus dem Text, bleibt die Datei im Repo liegen.
+Bilder kommen über den Bild-Knopf, per Ziehen oder mit Strg+V in die Notiz. Sie landen im Ordner `images` des Notiz-Repos, der mit dem ersten Bild entsteht. Damit sie auch ins PDF kommen, wird alles zu PNG oder JPG, animierte GIFs werden also zum Standbild. Fotos werden auf 2560 Pixel verkleinert und verlieren Aufnahmedaten wie den Standort. Ein Klick auf ein Bild zeigt unten Knöpfe für Breite, Beschreibung und Austausch. Die Breite steht als `{width=50%}` hinter dem Bild und gilt auch in Folien und PDF. Mit einer Notiz verschwinden auch ihre Bilder aus `images`, sofern keine andere Notiz sie verwendet. Aus dem Papierkorb kommen sie mit zurück. Löschst du nur das Bild aus dem Text, bleibt die Datei im Repo liegen.
 
 Kritzeln zeigt die Notiz auf einem A4-Blatt. Rechts in der Werkzeugleiste stellst du die Größe ein: Seitenansicht (ganze Seite), Volle Breite, 50 bis 200 % oder „Ohne Blatt“ für fließenden Text. 100 % entspricht der gedruckten Größe. Am Handy beginnt es ohne Blatt, weil die Schrift sonst zu klein wäre. Jedes Gerät merkt sich seine Wahl, für „Kritzeln“ und „Beides“ getrennt. Beim DIN-Brief stehen Absender, Anschrift, Datum, Anrede und Gruß an ihrem Platz auf dem Blatt, ein Klick darauf öffnet das Formular.
 
@@ -91,12 +93,22 @@ Titel, Autor und Datum trägst du über „Titel und Autor“ in der Werkzeuglei
 
 Die Datei bleibt, wie sie ist: Nur bearbeitete Blöcke (Absatz, Liste, Tabelle) werden neu geschrieben, alles andere behält seinen Wortlaut. Was Kritzeln nicht darstellen kann, etwa LaTeX-Umgebungen, bleibt als Quelltext-Block erhalten.
 
+## Frühere Fassungen und Papierkorb
+
+Beides liest Lakritzel aus der Git-Historie. Es reicht also so weit zurück wie das Repo, auch vor Lakritzel, und schließt Änderungen und Löschungen anderer Geräte ein.
+
+- **Fassungen** (oben neben TeX, am Handy im Menü ⋮) zeigt alle früheren Stände der geöffneten Notiz, auch unter früheren Namen. „Unterschiede zu heute“ markiert, was mit der alten Fassung zurückkäme und was wegfiele. Was in einem Zug entstand, also mit weniger als 10 Minuten Pause, steht als eine Zeile da, der Rest unter „Zwischenstände“.
+- **Fassung zurückholen** setzt den alten Text samt Bildern in die Notiz ein. Der bisherige Text bleibt als Fassung erhalten, Strg+Z nimmt den Schritt zurück.
+- **Papierkorb** (Mülleimer unten in der Notizliste) zeigt gelöschte Notizen und stellt sie samt Bildern am alten Platz wieder her. Freigabelinks kommen nicht mit zurück.
+- **Gleicher Name:** Gibt es unter dem Namen einer gelöschten Notiz schon eine neue, steht die alte nicht im Papierkorb, sondern unter „Fassungen“ der neuen. Liegt unter dem Namen eines Bildes inzwischen ein anderes, kommt das alte mit einer Nummer zurück.
+- **Endgültig löschen** gibt es nicht. Auch gelöschte Texte bleiben in Git, bis jemand die Historie des Repos umschreibt.
+
 ## Ohne Netz
 
 Nach der ersten Anmeldung liegen alle Notizen auch auf dem Gerät. Lakritzel startet dann ohne Netz, Lesen, Schreiben, Anlegen und Präsentieren funktionieren weiter. Neben dem Titel steht „Offline gesichert“. Sobald der Server wieder erreichbar ist, gehen die Änderungen von selbst hinaus. Chrome und Edge holen das auch nach, wenn Lakritzel geschlossen ist, andere Browser beim nächsten Öffnen.
 
 - **Voraussetzung:** HTTPS, sonst erlauben Browser keinen Start ohne Netz. Am Handy am besten über das Browsermenü installieren („App installieren“).
-- **Nur mit Netz:** PDF, TeX, Vorlagen, Bilder einfügen, umbenennen, löschen, abmelden.
+- **Nur mit Netz:** PDF, TeX, Vorlagen, frühere Fassungen, Papierkorb, Bilder einfügen, umbenennen, löschen, abmelden.
 - **Bilder** sind ohne Netz zu sehen, wenn sie auf diesem Gerät schon einmal angezeigt wurden.
 - **Anderswo gelöscht oder umbenannt:** Hast du dieselbe Notiz unterwegs bearbeitet, taucht sie unter dem alten Namen wieder auf. So geht dein Text nicht verloren.
 - **Auf dem Gerät** liegen die Notizen unverschlüsselt im Speicher des Browsers und lassen sich ohne Netz auch ohne Anmeldung lesen. „Abmelden“ entfernt sie. Wer im Browser die Websitedaten löscht, verliert, was noch nicht übertragen war.

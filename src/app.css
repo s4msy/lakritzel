@@ -18,6 +18,7 @@
 	--color-danger: light-dark(#a3221c, #f59a8f);
 	--color-papier: light-dark(#fffefb, #2a2520);
 	--color-unterlage: light-dark(#e6dac5, #15120f);
+	--color-fund: light-dark(#f6d25c, #7a5a12);
 	--color-selection: light-dark(#ecd3b4, #5b4534);
 	--space-1: 0.25rem;
 	--space-2: 0.5rem;
@@ -83,6 +84,16 @@ input:not([type='checkbox']) {
 }
 .fehler {
 	color: var(--color-danger);
+}
+
+/* Suchtreffer, in der Liste und in der Notiz */
+.fund {
+	border-radius: 2px;
+	background: var(--color-fund);
+	color: inherit;
+}
+.fund.hier {
+	outline: 2px solid var(--color-primary);
 }
 
 /* Änderungen gegenüber einer anderen Fassung. Die Linien tragen die Aussage auch ohne Farbe. */

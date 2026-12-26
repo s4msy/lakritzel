@@ -11,6 +11,7 @@
 	import { bilderAus } from '#lib/bild.ts';
 	import type { Auftrag } from '#lib/kritzeln/befehle.ts';
 	import { textAusrichten } from '#lib/kritzeln/textausrichtung.ts';
+	import type { Fund } from '#lib/suche.ts';
 	import { textfunde, type Vergleich } from '#lib/vergleich.ts';
 
 	let {
@@ -97,6 +98,13 @@
 		},
 		provide: (f) => EditorView.decorations.from(f)
 	});
+	const fundeSetzen = StateEffect.define<DecorationSet>();
+	const fundstellen = StateField.define<DecorationSet>({
+		create: () => Decoration.none,
+		update: (da, tr) => tr.effects.find((e) => e.is(fundeSetzen))?.value ?? da.map(tr.changes),
+		provide: (f) => EditorView.decorations.from(f)
+	});
+
 	let rechner: ReturnType<typeof setTimeout> | undefined;
 
 	function hervorheben(v: Vergleich | null) {
@@ -115,6 +123,7 @@
 
 	const erweiterungen = [
 		unterschiede,
+		fundstellen,
 		keymap.of([
 			{ key: 'Mod-s', preventDefault: true, run: () => (beiSpeichern(), true) },
 			{ key: 'Mod-b', preventDefault: true, run: umschliessen('**') },
@@ -224,6 +233,22 @@
 		// Höhen außerhalb des Sichtfelds sind geschätzt. Nach dem ersten Sprung sind sie gemessen.
 		rolle();
 		requestAnimationFrame(rolle);
+	}
+
+	/** Hebt Suchtreffer hervor und rollt zu dem in der Zeile. Null hebt nichts mehr hervor. */
+	export function finde(fund: Fund | null) {
+		const v = view;
+		if (!v?.state.field(fundstellen, false)) return;
+		const zeile = fund && v.state.doc.line(Math.min(fund.zeile + 1, v.state.doc.lines));
+		const orte = fund ? [...v.state.doc.toString().matchAll(fund.muster)].slice(0, 1000) : [];
+		const hier = zeile && orte.find((t) => t.index >= zeile.from && t.index <= zeile.to);
+		const marken = orte.map((t) => Decoration.mark({ class: t === hier ? 'fund hier' : 'fund' }).range(t.index, t.index + t[0].length));
+		v.dispatch({
+			effects: [
+				fundeSetzen.of(Decoration.set(marken)),
+				...(zeile && v.scrollDOM.offsetParent ? [EditorView.scrollIntoView(hier?.index ?? zeile.from, { y: 'center' })] : [])
+			]
+		});
 	}
 
 	export const fokus = () => view?.focus();

@@ -151,3 +151,15 @@ export interface Passkey {
 	angelegt: string;
 	zuletzt: string | null;
 }
+
+/** Eine frühere Fassung oder eine gelöschte Notiz, zu finden in Git */
+export interface Altfassung {
+	/** Commit, in dem der Text steht */
+	commit: string;
+	/** So hieß die Notiz damals. */
+	pfad: string;
+	/** Wann die Fassung entstand oder die Notiz gelöscht wurde */
+	zeit: string;
+	/** Fehlt, wenn es Lakritzel selbst war. */
+	autor: string | null;
+}
