@@ -1,9 +1,10 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { beforeEach, expect, test } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { Abgleich } from '#lib/abgleich.ts';
 import { ApiFehler } from '#lib/api.ts';
+import { mitFrist, Stumm } from '#lib/frist.ts';
 import { Fluechtig, Lager, textVon } from '#lib/lager.ts';
 import { Ablage, NichtGefunden } from '#lib/server/ablage.ts';
 
@@ -225,4 +226,38 @@ test('Fotos gehen vor den Notizen hinaus, ein kaputtes hält die Notizen nicht a
 	fehler = new Error('Ein Foto ließ sich nicht übertragen');
 	await expect(abgleich.senden()).rejects.toThrow('Ein Foto');
 	expect(lauf).toEqual(['fotos', 'fotos', 'a.md']);
+});
+
+test('Verstummt der Speicher mittendrin, geht es mit dem zuletzt Gesehenen weiter', async () => {
+	const g = geraet();
+	const echt = new Fluechtig();
+	let stumm = false;
+	const speicher = new Proxy(echt, {
+		get: (ziel, name) => {
+			const wert = Reflect.get(ziel, name);
+			return typeof wert !== 'function' ? wert : (...a: unknown[]) => (stumm ? Promise.reject(new Stumm('stumm')) : wert.apply(ziel, a));
+		},
+		getPrototypeOf: () => Object.prototype
+	});
+	const lager = new Lager(speicher);
+	const ausfall = vi.fn();
+	lager.beiAusfall = ausfall;
+	await ablage.speichern('m.md', 'm', null);
+	await g.abgleich.spiegeln();
+	for (const e of await g.lager.alle()) await lager.vomServer([{ pfad: e.pfad, fassung: e.server, erwartet: undefined }]);
+	const basis = (await lager.lesen('m.md'))!.server;
+	await lager.schreiben('m.md', 'm1', 'm', basis);
+	stumm = true;
+	expect(await lager.schreiben('m.md', 'm2', 'm1', basis)).toBe('m.md');
+	expect(ausfall).toHaveBeenCalledTimes(1);
+	expect(await lager.liste()).toEqual(['m.md', 'n.md']);
+	expect(await lager.lesen('m.md')).toMatchObject({ server: basis, lokal: 'm2', offen: 1 });
+});
+
+test('Die Frist beendet das Warten und räumt auf', async () => {
+	const abbrechen = vi.fn();
+	await expect(mitFrist(10, () => new Promise(() => {}), abbrechen)).rejects.toThrow(Stumm);
+	expect(abbrechen).toHaveBeenCalledTimes(1);
+	expect(await mitFrist(1000, async () => 'da', abbrechen)).toBe('da');
+	expect(abbrechen).toHaveBeenCalledTimes(1);
 });

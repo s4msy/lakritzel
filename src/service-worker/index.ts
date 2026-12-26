@@ -137,9 +137,15 @@ self.addEventListener('sync', ((e: ExtendableEvent & { tag: string }) => {
 	if (e.tag !== SENDEN) return;
 	const lager = new Lager();
 	e.waitUntil(
-		new Abgleich(lager).senden().catch((f) => {
-			// Nur ohne Verbindung lohnt ein neuer Versuch, alles andere zeigt die App beim nächsten Öffnen.
-			if (ohneVerbindung(f)) throw f;
-		})
+		new Abgleich(lager)
+			.senden()
+			.catch((f) => {
+				// Nur ohne Verbindung lohnt ein neuer Versuch, alles andere zeigt die App beim nächsten Öffnen.
+				if (ohneVerbindung(f)) throw f;
+			})
+			.then(() => {
+				// Ob noch etwas wartet, war nicht zu erkennen. Der Browser soll es später noch einmal versuchen.
+				if (!lager.dauerhaft) throw new Error('Der Speicher des Browsers ist ausgefallen');
+			})
 	);
 }) as EventListener);

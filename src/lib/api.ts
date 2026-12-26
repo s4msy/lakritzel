@@ -84,6 +84,8 @@ export const api = {
 	wiederherstellen: ({ pfad, commit }: Altfassung) => ruf<{ pfad: string }>('/api/trash', 'POST', { pfad, commit }),
 	status: () => ruf<Serverstand>('/api/status', 'GET', undefined, { frist: 8_000 }),
 	quittieren: () => ruf<Serverstand>('/api/status', 'DELETE'),
+	/** Schreibt eine Störung aus dem Browser ins Protokoll des Servers. */
+	stoerung: (meldung: string) => ruf<object>('/api/report', 'POST', { meldung }, { frist: 8_000 }),
 	abgleichen: () => ruf<Serverstand>('/api/sync', 'POST'),
 	vorlagen: () => ruf<Vorlage[]>('/api/templates'),
 	vorlageAusGit: (url: string) => ruf<{ id: string }>('/api/templates', 'POST', { url }),

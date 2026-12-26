@@ -1,3 +1,4 @@
+import { mitFrist, Stumm } from './frist.ts';
 import { pruefeNotizPfad } from './pfade.ts';
 import type { Fassung } from './typen.ts';
 
@@ -34,7 +35,10 @@ interface Speicher {
 
 /** Ersatz, wenn der Browser keinen dauerhaften Speicher hergibt. */
 export class Fluechtig implements Speicher {
-	#m = new Map<string, Eintrag>();
+	#m: Map<string, Eintrag>;
+	constructor(start: Iterable<[string, Eintrag]> = []) {
+		this.#m = new Map(start);
+	}
 	alle = async () => [...this.#m.values()];
 	pfade = async () => [...this.#m.keys()];
 	offene = async () => [...this.#m.values()].filter((e) => e.offen).map((e) => e.pfad);
@@ -50,6 +54,12 @@ export class Fluechtig implements Speicher {
 
 const NOTIZEN = 'notizen';
 
+/** So lange darf der Speicher schweigen. Danach folgt ein zweiter Versuch über eine frische Verbindung. */
+const FRISTEN = [4_000, 2_500];
+
+/** Öffnet eine Transaktion. */
+type Oeffner = (modus: IDBTransactionMode) => Promise<IDBTransaction>;
+
 const antwort = <T>(r: IDBRequest<T>) =>
 	new Promise<T>((ok, fehler) => {
 		r.onsuccess = () => ok(r.result);
@@ -60,22 +70,26 @@ class Dauerhaft implements Speicher {
 	#db: Promise<IDBDatabase> | null = null;
 
 	#oeffnen(): Promise<IDBDatabase> {
-		return (this.#db ??= new Promise<IDBDatabase>((ok, fehler) => {
+		if (this.#db) return this.#db;
+		const versuch: Promise<IDBDatabase> = new Promise<IDBDatabase>((ok, fehler) => {
 			const r = indexedDB.open('lakritzel', 1);
 			r.onupgradeneeded = () => r.result.createObjectStore(NOTIZEN, { keyPath: 'pfad' }).createIndex('offen', 'offen');
 			r.onerror = () => fehler(r.error);
 			r.onsuccess = () => {
 				const db = r.result;
-				const vergessen = () => (this.#db = null);
+				const vergessen = () => {
+					if (this.#db === versuch) this.#db = null;
+				};
 				db.onversionchange = () => (db.close(), vergessen());
 				// Android schließt die Datenbank manchmal, während die App im Hintergrund liegt.
 				db.onclose = vergessen;
 				ok(db);
 			};
 		}).catch((e) => {
-			this.#db = null;
+			if (this.#db === versuch) this.#db = null;
 			throw e;
-		}));
+		});
+		return (this.#db = versuch);
 	}
 
 	async #tx(modus: IDBTransactionMode) {
@@ -88,8 +102,38 @@ class Dauerhaft implements Speicher {
 		}
 	}
 
-	async #lies<T>(was: (s: IDBObjectStore) => IDBRequest<T>) {
-		return antwort(was((await this.#tx('readonly')).objectStore(NOTIZEN)));
+	/** Bricht ab, was nicht vorankommt, damit es später nicht doch noch schreibt. */
+	async #zuegig<T>(was: (oeffne: Oeffner) => Promise<T>): Promise<T> {
+		for (let i = 0; ; i++) {
+			let tx: IDBTransaction | undefined;
+			let vorbei = false;
+			const abbrechen = () => {
+				vorbei = true;
+				try {
+					tx?.abort();
+				} catch {
+					// war schon fertig
+				}
+			};
+			const oeffne: Oeffner = async (modus) => {
+				tx = await this.#tx(modus);
+				if (vorbei) abbrechen();
+				return tx;
+			};
+			try {
+				return await mitFrist(FRISTEN[i], () => was(oeffne), abbrechen);
+			} catch (e) {
+				if (!(e instanceof Stumm)) throw e;
+				const alt = this.#db;
+				this.#db = null;
+				void alt?.then((db) => db.close()).catch(() => {});
+				if (i === FRISTEN.length - 1) throw e;
+			}
+		}
+	}
+
+	#lies<T>(was: (s: IDBObjectStore) => IDBRequest<T>) {
+		return this.#zuegig(async (oeffne) => antwort(was((await oeffne('readonly')).objectStore(NOTIZEN))));
 	}
 
 	alle = () => this.#lies<Eintrag[]>((s) => s.getAll());
@@ -97,8 +141,10 @@ class Dauerhaft implements Speicher {
 	offene = () => this.#lies((s) => s.index('offen').getAllKeys()) as Promise<string[]>;
 	lesen = (pfad: string) => this.#lies<Eintrag | undefined>((s) => s.get(pfad));
 
-	async aendern(pfade: string[], wie: Aenderung) {
-		const tx = await this.#tx('readwrite');
+	aendern = (pfade: string[], wie: Aenderung) => this.#zuegig((oeffne) => this.#aendern(oeffne, pfade, wie));
+
+	async #aendern(oeffne: Oeffner, pfade: string[], wie: Aenderung) {
+		const tx = await oeffne('readwrite');
 		const fertig = new Promise<void>((ok, fehler) => {
 			tx.oncomplete = () => ok();
 			tx.onabort = () => fehler(tx.error ?? new Error('Der Speicher des Geräts hat abgebrochen'));
@@ -123,10 +169,10 @@ class Dauerhaft implements Speicher {
 		await fertig;
 	}
 
-	async leeren() {
-		const tx = await this.#tx('readwrite');
-		await antwort(tx.objectStore(NOTIZEN).clear());
-	}
+	leeren = () =>
+		this.#zuegig(async (oeffne) => {
+			await antwort((await oeffne('readwrite')).objectStore(NOTIZEN).clear());
+		});
 }
 
 /** Der Eintrag mit neuem eigenen Text. Steht wieder da, was der Server schon hat, ist nichts zu senden. */
@@ -148,6 +194,10 @@ export class Lager {
 	#kanal = new BroadcastChannel(KANAL);
 	/** Übersteht der Inhalt das Schließen des Tabs? */
 	dauerhaft: boolean;
+	/** Was dieser Tab zuletzt im Speicher gesehen hat. Fällt der aus, geht es damit weiter statt mit einer leeren Liste. */
+	#gesehen = new Map<string, Eintrag>();
+	/** Wird einmal gerufen, wenn der Speicher des Browsers ausfällt. */
+	beiAusfall: ((grund: Error) => void) | null = null;
 
 	constructor(speicher?: Speicher) {
 		this.dauerhaft = !speicher && typeof indexedDB !== 'undefined';
@@ -167,7 +217,8 @@ export class Lager {
 			if (this.#s === benutzt) {
 				console.error('Der Speicher des Browsers fällt aus:', e);
 				this.dauerhaft = false;
-				this.#s = new Fluechtig();
+				this.#s = new Fluechtig(this.#gesehen);
+				this.beiAusfall?.(e as Error);
 			}
 			return was(this.#s);
 		}
@@ -175,14 +226,21 @@ export class Lager {
 
 	async #aendern(pfade: string[], wie: Aenderung) {
 		let betroffen: string[] = [];
+		let neu: ReturnType<Aenderung> = [];
 		await this.#tue((s) =>
 			s.aendern(pfade, (da) => {
-				const neu = wie(da).map((e) => e && mitMarke(e));
+				neu = wie(da).map((e) => e && mitMarke(e));
 				betroffen = pfade.filter((_, i) => neu[i] !== undefined);
 				return neu;
 			})
 		);
+		neu.forEach((e, i) => e !== undefined && this.#merke(pfade[i], e));
 		if (betroffen.length) this.#melde({ art: 'geaendert', pfade: betroffen });
+	}
+
+	#merke(pfad: string, e: Eintrag | null | undefined) {
+		if (e) this.#gesehen.set(pfad, e);
+		else this.#gesehen.delete(pfad);
 	}
 
 	#melde(n: Nachricht) {
@@ -196,10 +254,24 @@ export class Lager {
 		return () => k.close();
 	}
 
-	alle = () => this.#tue((s) => s.alle());
+	async alle(): Promise<Eintrag[]> {
+		const alle = await this.#tue((s) => s.alle());
+		this.#gesehen = new Map(alle.map((e) => [e.pfad, e]));
+		return alle;
+	}
+
+	async lesen(pfad: string): Promise<Eintrag | undefined> {
+		const e = await this.#tue((s) => s.lesen(pfad));
+		this.#merke(pfad, e);
+		return e;
+	}
+
+	async leeren() {
+		await this.#tue((s) => s.leeren());
+		this.#gesehen.clear();
+	}
+
 	offene = () => this.#tue((s) => s.offene());
-	lesen = (pfad: string) => this.#tue((s) => s.lesen(pfad));
-	leeren = () => this.#tue((s) => s.leeren());
 	entfernen = (pfad: string) => this.#aendern([pfad], () => [null]);
 
 	async liste(): Promise<string[]> {

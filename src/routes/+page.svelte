@@ -68,6 +68,8 @@
 	let offene = $state<string[]>([]);
 	let offline = $state(!navigator.onLine);
 	let dauerhaft = $state(lager.dauerhaft);
+	/** Steht fest, welche Notizen es gibt? Vorher ist eine leere Liste keine Auskunft. */
+	let vollstaendig = $state(false);
 	let sync = $state<Serverstand | null>(null);
 	let pdf = $state<ExportStatus | null>(null);
 	let pdfLaeuft = $state(false);
@@ -204,6 +206,20 @@
 			if (sync?.zustand === 'laeuft') sync = { ...sync, zustand: 'offen' };
 		}
 	}
+
+	/* ---------- Der Speicher des Geräts fällt aus ---------- */
+
+	const AUSFALL = 'Der Speicher dieses Geräts antwortet gerade nicht. Deine Änderungen gehen direkt zum Server. Schließ Lakritzel und öffne es neu, sobald alles gespeichert ist.';
+
+	lager.beiAusfall = (grund) => {
+		dauerhaft = false;
+		hinweis = AUSFALL;
+		// Ab jetzt zählt der Server: alles von dort holen und Ungesendetes hinschicken.
+		gespiegelt = null;
+		vollstaendig = false;
+		void api.stoerung(`Browserspeicher ausgefallen: ${grund.name}: ${grund.message}`).catch(() => {});
+		void nachsehen();
+	};
 
 	/* ---------- Das Lager meldet sich, auch aus anderen Tabs ---------- */
 
@@ -467,6 +483,7 @@
 		await abgleich.spiegeln();
 		gespiegelt = neu.stand;
 		liste = await lager.liste();
+		vollstaendig = true;
 		const p = pfad;
 		if (p === null || schmutzig || liste.includes(p)) return;
 		hinweis = `„${name(p)}“ wurde auf einem anderen Gerät gelöscht oder umbenannt.`;
@@ -833,7 +850,9 @@
 			{#if treffer.length}
 				{#if funde?.length}<h2 class="art">Im Namen</h2>{/if}
 				{@render inhalt(wurzel)}
-			{:else if !suche.length}<p class="leer">Noch keine Notizen.</p>
+			{:else if !suche.length}
+				<p class="leer">{vollstaendig || (offline && dauerhaft) ? 'Noch keine Notizen.' : offline ? 'Ohne Netz sind deine Notizen gerade nicht zu erreichen.' : 'Notizen werden geladen …'}</p>
+			
 			{:else if !imText || funde?.length === 0}<p class="leer">Nichts gefunden.</p>{/if}
 			{#if funde?.length}
 				<h2 class="art">Im Text</h2>

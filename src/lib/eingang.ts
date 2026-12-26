@@ -1,5 +1,6 @@
 import { api, ApiFehler, ohneVerbindung } from './api.ts';
 import { BILDLAGER, BILDORDNER } from './constants.ts';
+import { mitFrist } from './frist.ts';
 import type { Geteilt } from './geteilt.ts';
 import { alsUrl } from './pfade.ts';
 
@@ -16,6 +17,8 @@ interface Bild {
 const GETEILT = 'geteilt';
 const BILDER = 'bilder';
 const FRIST = 120_000;
+/** So lange darf der Browserspeicher schweigen. Mehrere große Fotos brauchen beim Schreiben etwas. */
+const SPEICHERFRIST = { readonly: 5_000, readwrite: 30_000 };
 
 const antwort = <T>(r: IDBRequest<T>) =>
 	new Promise<T>((ok, fehler) => {
@@ -28,7 +31,26 @@ const antwort = <T>(r: IDBRequest<T>) =>
  * Eine eigene Datenbank, weil eine neue Fassung von „lakritzel“ ältere, noch laufende Programmstände aussperrte.
  */
 export class Eingang {
-	async #tue<T>(speicher: string, modus: IDBTransactionMode, was: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+	#tue<T>(speicher: string, modus: 'readonly' | 'readwrite', was: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+		let tx: IDBTransaction | undefined;
+		let vorbei = false;
+		const abbrechen = () => {
+			vorbei = true;
+			try {
+				tx?.abort();
+			} catch {
+				// war schon fertig
+			}
+		};
+		const oeffne = (db: IDBDatabase) => {
+			tx = db.transaction(speicher, modus);
+			if (vorbei) abbrechen();
+			return tx;
+		};
+		return mitFrist(SPEICHERFRIST[modus], () => this.#lauf(speicher, oeffne, was), abbrechen);
+	}
+
+	async #lauf<T>(speicher: string, oeffne: (db: IDBDatabase) => IDBTransaction, was: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
 		const r = indexedDB.open('lakritzel-eingang', 1);
 		r.onupgradeneeded = () => {
 			r.result.createObjectStore(GETEILT, { autoIncrement: true });
@@ -36,7 +58,7 @@ export class Eingang {
 		};
 		const db = await antwort(r);
 		try {
-			const tx = db.transaction(speicher, modus);
+			const tx = oeffne(db);
 			const fertig = new Promise<void>((ok, fehler) => {
 				tx.oncomplete = () => ok();
 				tx.onabort = () => fehler(tx.error ?? new Error('Der Speicher des Geräts hat abgebrochen'));
