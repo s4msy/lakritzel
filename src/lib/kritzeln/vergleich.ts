@@ -1,7 +1,7 @@
 import type { Mark, Node } from 'prosemirror-model';
 import { Plugin } from 'prosemirror-state';
 import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
-import { neuesDerBasis, vergleiche, woerter, type Vergleich } from '#lib/vergleich.ts';
+import { type Glied, gliedart, neuesDerBasis, vergleiche, woerter, type Vergleich } from '#lib/vergleich.ts';
 import { lesen } from './lesen.ts';
 
 /** Ein Wort, ein Knoten ohne eigenen Text oder der Anfang eines Blocks */
@@ -55,6 +55,16 @@ function zerlegen(doc: Node): Teil[] {
 	return aus;
 }
 
+/** Jeder Block ist eine Zeile, ein Listenpunkt samt seinem ersten Absatz. */
+function alsGlieder(teile: Teil[]): Glied[] {
+	let zeile = 0;
+	return teile.map((t, i) => {
+		const imPunkt = t.typ === 'absatz' && teile[i - 1]?.typ === 'listenpunkt';
+		if (!t.inline && !imPunkt) zeile++;
+		return { schluessel: t.schluessel, zeile, art: t.art === 'wort' ? gliedart(t.text) : t.art === 'knoten' ? 'wort' : 'zeichen' };
+	});
+}
+
 function geloescht(teile: Teil[]): { dom: () => HTMLElement; block: boolean } | null {
 	const zeilen = [''];
 	for (const t of teile) {
@@ -79,8 +89,7 @@ function geloescht(teile: Teil[]): { dom: () => HTMLElement; block: boolean } | 
 
 function verzieren(doc: Node, basis: Teil[], vorher: Teil[] | null): Decoration[] {
 	const jetzt = zerlegen(doc);
-	const namen = (teile: Teil[]) => teile.map((t) => t.schluessel);
-	const [alt, neu] = [namen(basis), namen(jetzt)];
+	const [alt, neu] = [alsGlieder(basis), alsGlieder(jetzt)];
 	const eigene = vergleiche(alt, neu);
 	const aus: Decoration[] = [];
 
@@ -126,7 +135,7 @@ function verzieren(doc: Node, basis: Teil[], vorher: Teil[] | null): Decoration[
 		else if (!g.block && davor?.art === 'block') pos = davor.von + 1;
 		aus.push(Decoration.widget(pos, g.dom, { side: -1, ignoreSelection: true }));
 	}
-	if (vorher) zeichne([...neuesDerBasis(namen(vorher), alt, neu, eigene)], 'vgl-fremd', false);
+	if (vorher) zeichne([...neuesDerBasis(alsGlieder(vorher), alt, neu, eigene)], 'vgl-fremd', false);
 	return aus;
 }
 

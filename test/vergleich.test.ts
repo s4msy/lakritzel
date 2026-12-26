@@ -24,6 +24,18 @@ test('Aus den Funden lässt sich die alte Fassung wiederherstellen', () => {
 	}
 });
 
+test('Ersetzte Zeilen erscheinen als Ganzes, ähnliche Wort für Wort', () => {
+	expect(kurz('1. a\n2. Hugo startklar machen\n', '1. a\n2. uptime kuma wieder für bs\n')).toEqual([
+		['weg', '2. uptime kuma wieder für bs\n'], ['neu', '2. Hugo startklar machen\n']
+	]);
+	// Zeile gelöscht, die nächste rückt nach: Nur die eine ist weg.
+	expect(kurz('- a\n- Hugo startklar machen\n- c', '- a\n- uptime kuma wieder für bs\n- Hugo startklar machen\n- c')).toEqual([['weg', '- uptime kuma wieder für bs\n']]);
+	expect(kurz('Hugo für Anna machen', 'uptime kuma wieder für bs')).toEqual([['weg', 'uptime kuma wieder für bs'], ['neu', 'Hugo für Anna machen']]);
+	// Absatz geteilt oder verlängert
+	expect(kurz('eins zwei drei.\n\nvier fünf sechs.', 'eins zwei drei. vier fünf sechs.').every(([, t]) => !/\S/.test(t))).toBe(true);
+	expect(kurz('Hugo\n', 'Hugo startklar machen\n')).toEqual([['weg', ' startklar machen']]);
+});
+
 test('Der Auszug lässt weg, was gleich blieb', () => {
 	const lang = 'wort '.repeat(40);
 	const a = auszug(`Kopf\n${lang}neu ende\nFuß`, `Kopf\n${lang}alt ende\nFuß`);
