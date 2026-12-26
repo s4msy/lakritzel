@@ -12,7 +12,7 @@
 			"title": "titel",
 			"text": "text",
 			"url": "url",
-			"files": [{ "name": "bilder", "accept": ["image/*", ".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg"] }]
+			"files": [{ "name": "bilder", "accept": ["image/*"] }]
 		}
 	},
 	"background_color": "#f7f1e6",
