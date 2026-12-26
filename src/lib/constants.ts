@@ -11,6 +11,9 @@ export const SCHMAL = '(max-width: 800px), (max-width: 960px) and (max-height: 5
 /** Hier landen hochgeladene Bilder, auf der obersten Ebene des Notiz-Repos. */
 export const BILDORDNER = 'images';
 
+/** Dorthin schickt Android, was andere Apps teilen. Dieselbe Adresse steht im Manifest. */
+export const ABLEGEN = '/ablegen';
+
 /** Name für den Hintergrundabgleich des Browsers */
 export const SENDEN = 'lakritzel-senden';
 /** Zwischenspeicher für Bilder aus Notizen, die auf diesem Gerät schon zu sehen waren */

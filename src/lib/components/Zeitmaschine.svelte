@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { api } from '#lib/api.ts';
 	import { abschnitte } from '#lib/fassungen.ts';
 	import type { Altfassung } from '#lib/typen.ts';
@@ -22,6 +23,13 @@
 
 	/** So viele Zeilen zeigt die Liste auf einmal. */
 	const PORTION = 40;
+	/** Länger wartet die neue Fassung nicht auf ihre Bilder und Diagramme. */
+	const GEDULD = 1500;
+
+	interface Blatt {
+		fassung: Altfassung;
+		text: string;
+	}
 
 	let dialog: HTMLDialogElement;
 	/** Notiz, um deren Fassungen es geht. `null`: Papierkorb */
@@ -30,7 +38,10 @@
 	let heute = $state('');
 	let liste = $state.raw<Altfassung[] | null>(null);
 	let wahl = $state.raw<Altfassung | null>(null);
-	let text = $state<string | null>(null);
+	/** Vorn liegt, was zu sehen ist. Dahinter wird die nächste Fassung fertig, erst dann löst sie die alte ab. */
+	let stapel = $state.raw<Blatt[]>([]);
+	let halter = $state<HTMLElement>();
+	let wechsel = 0;
 	let filter = $state('');
 	let anzahl = $state(PORTION);
 	let unterschiede = $state(true);
@@ -53,7 +64,9 @@
 	async function oeffnen(notiz: string | null, jetzt: () => string) {
 		pfad = notiz;
 		heute = filter = '';
-		liste = wahl = text = null;
+		liste = wahl = null;
+		stapel = [];
+		wechsel++;
 		anzahl = PORTION;
 		quelltext = false;
 		unterschiede = true;
@@ -82,15 +95,43 @@
 		}
 	}
 
+	/** Wartet, bis Bilder und Diagramme stehen. */
+	async function fertig(e: HTMLElement) {
+		const bilder = [...e.querySelectorAll('img')];
+		for (const b of bilder) b.loading = 'eager';
+		const ende = performance.now() + GEDULD;
+		// Diagramme beginnen erst im nächsten Bild zu zeichnen.
+		do await new Promise(requestAnimationFrame);
+		while (
+			performance.now() < ende &&
+			(bilder.some((b) => b.getAttribute('src') && !b.complete) || e.querySelector('.mermaid-quelle:not(.gezeichnet, .fehlerhaft)'))
+		);
+	}
+
 	async function zeige(f: Altfassung) {
+		const lauf = ++wechsel;
 		wahl = f;
-		text = null;
 		fehler = null;
+		stapel = stapel.slice(0, 1);
+		const [vorn] = stapel;
+		if (vorn?.fassung === f) return;
 		try {
 			const { inhalt } = await api.alteFassung(pfad ?? f.pfad, f);
-			if (wahl === f) text = inhalt;
+			if (lauf !== wechsel) return;
+			const neu = { fassung: f, text: inhalt };
+			stapel = vorn ? [vorn, neu] : [neu];
+			await tick();
+			const hinten = halter?.lastElementChild;
+			if (!vorn || !(hinten instanceof HTMLElement)) return;
+			await fertig(hinten);
+			if (lauf !== wechsel) return;
+			// Bei derselben Notiz bleibt der Blick auf derselben Stelle.
+			if (pfad !== null) hinten.scrollTop = halter!.firstElementChild!.scrollTop;
+			stapel = [neu];
 		} catch (e) {
-			if (wahl === f) fehler = (e as Error).message;
+			if (lauf !== wechsel) return;
+			fehler = (e as Error).message;
+			wahl = vorn?.fassung ?? null;
 		}
 	}
 
@@ -124,7 +165,7 @@
 <dialog bind:this={dialog} aria-labelledby="zeitmaschinentitel">
 	<header>
 		<h2 id="zeitmaschinentitel">{pfad === null ? 'Papierkorb' : `Fassungen von „${name(pfad)}“`}</h2>
-		{#if text !== null}
+		{#if stapel.length}
 			{#if pfad !== null}
 				<label><input type="checkbox" bind:checked={unterschiede} /> Unterschiede zu heute</label>
 			{/if}
@@ -132,8 +173,11 @@
 		{/if}
 	</header>
 	{#if fehler}<p class="hinweis fehler" role="alert">{fehler}</p>{/if}
-	{#if pfad !== null && text !== null && unterschiede}
-		<p class="hinweis"><span class="vgl-neu">Das</span> käme mit dieser Fassung zurück, <span class="vgl-weg">das</span> steht nur in der heutigen.</p>
+	{#if pfad !== null && stapel.length}
+		<p class="hinweis">
+			{#if unterschiede}<span class="vgl-neu">Das</span> käme mit dieser Fassung zurück, <span class="vgl-weg">das</span> steht nur in der heutigen.
+			{:else}So sah die Notiz damals aus.{/if}
+		</p>
 	{/if}
 	{#if liste?.length}
 		<div class="mitte">
@@ -158,12 +202,19 @@
 				</ul>
 				{#if zeilen.length > anzahl}<button class="aeltere" onclick={() => (anzahl += PORTION)}>Ältere zeigen</button>{/if}
 			</nav>
-			<div class="inhalt">
-				{#if wahl && text !== null}
-					{#key wahl}
-						<Unterschied pfad={pfad ?? wahl.pfad} {dunkel} alt={pfad !== null && unterschiede ? heute : null} neu={text} {quelltext} dateien={api.alteDateien(wahl.commit)} />
-					{/key}
-				{/if}
+			<div class="inhalt" bind:this={halter}>
+				{#each stapel as b, i (b)}
+					<div class={['ebene', { wartet: i > 0 }]}>
+						<Unterschied
+							pfad={pfad ?? b.fassung.pfad}
+							{dunkel}
+							alt={pfad !== null && unterschiede ? heute : null}
+							neu={b.text}
+							{quelltext}
+							dateien={api.alteDateien(b.fassung.commit)}
+						/>
+					</div>
+				{/each}
 			</div>
 		</div>
 	{:else}
@@ -176,7 +227,7 @@
 	<footer>
 		<button onclick={() => dialog.close()}>Schließen</button>
 		{#if liste?.length}
-			<button class="haupt" disabled={laeuft || text === null} onclick={zurueckholen}>{pfad === null ? 'Notiz zurückholen' : 'Fassung zurückholen'}</button>
+			<button class="haupt" disabled={laeuft || !stapel.length} onclick={zurueckholen}>{pfad === null ? 'Notiz zurückholen' : 'Fassung zurückholen'}</button>
 		{/if}
 	</footer>
 </dialog>
@@ -295,9 +346,18 @@
 		margin-top: var(--space-2);
 	}
 	.inhalt {
+		position: relative;
 		min-width: 0;
 		min-height: 0;
+	}
+	.ebene {
+		position: absolute;
+		inset: 0;
 		overflow-y: auto;
+		scrollbar-gutter: stable;
+	}
+	.wartet {
+		visibility: hidden;
 	}
 	.nichts,
 	.leer {

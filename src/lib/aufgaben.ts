@@ -1,0 +1,77 @@
+import { KASTEN } from './haken.ts';
+import { md } from './kritzeln/lesen.ts';
+import { type Eintrag, textVon } from './lager.ts';
+import { KOPF } from './markdown.ts';
+
+export interface Aufgabe {
+	/** Zeile in der Datei, ab 0 */
+	zeile: number;
+	/** Wortlaut dieser Zeile. Daran ist die Aufgabe wiederzuerkennen, wenn sich darüber etwas verschoben hat. */
+	quelle: string;
+	/** Ohne Markdown-Zeichen, so wie man es beim Kritzeln liest */
+	text: string;
+	erledigt: boolean;
+	/** Zahl der Aufgaben, unter denen sie eingerückt steht */
+	tiefe: number;
+}
+
+export interface Aufgabennotiz {
+	pfad: string;
+	aufgaben: Aufgabe[];
+}
+
+/** Die meisten Notizen haben keine Kästchen. Nur die übrigen lohnen das Zerlegen. */
+const VERDACHT = /^[ \t>]*(?:[-+*]|\d{1,9}[.)])[ \t].*\[[ xX]\][ \t]/m;
+
+/** Alle Aufgaben einer Notiz. Es gilt dieselbe Deutung wie beim Kritzeln, Kästchen in Codeblöcken zählen also nicht. */
+export function aufgabenIn(text: string): Aufgabe[] {
+	if (!VERDACHT.test(text)) return [];
+	const kopf = KOPF.exec(text)?.[0] ?? '';
+	const versatz = kopf.split('\n').length - 1;
+	const zeilen = text.split('\n');
+	const aus: Aufgabe[] = [];
+	/** Für jeden umgebenden Listenpunkt: Ist er eine Aufgabe? */
+	const punkte: boolean[] = [];
+	for (const t of md.parse(text.slice(kopf.length), {})) {
+		if (t.type === 'list_item_open') punkte.push(false);
+		else if (t.type === 'list_item_close') punkte.pop();
+		const kasten = t.children?.[0];
+		if (kasten?.type !== 'kaestchen' || !t.map) continue;
+		const zeile = t.map[0] + versatz;
+		if (!KASTEN.test(zeilen[zeile])) continue;
+		const inhalt = t.children!.map((k) => (/break$/.test(k.type) ? ' ' : /^(?:kommentar|fussnote)$/.test(k.type) ? '' : k.content));
+		aus.push({
+			zeile,
+			quelle: zeilen[zeile],
+			text: inhalt.join('').replace(/\s+/g, ' ').trim() || '(ohne Text)',
+			erledigt: !!kasten.meta?.an,
+			tiefe: punkte.filter(Boolean).length
+		});
+		punkte[punkte.length - 1] = true;
+	}
+	return aus;
+}
+
+const reihenfolge = new Intl.Collator('de', { numeric: true });
+
+/** Aufgaben aller Notizen. Zerlegt wird nur, was sich geändert hat. */
+export class Aufgabensammlung {
+	#notizen = new Map<string, Aufgabe[]>();
+
+	setze(alle: Eintrag[]) {
+		this.#notizen.clear();
+		for (const e of alle) this.aendere(e.pfad, e);
+	}
+
+	/** `undefined`: Die Notiz gibt es nicht mehr. */
+	aendere(pfad: string, e: Eintrag | undefined) {
+		const aufgaben = e ? aufgabenIn(textVon(e)) : [];
+		if (aufgaben.length) this.#notizen.set(pfad, aufgaben);
+		else this.#notizen.delete(pfad);
+	}
+
+	/** Notizen mit Aufgaben, auch erledigten, sortiert wie die Notizliste */
+	liste(): Aufgabennotiz[] {
+		return [...this.#notizen].map(([pfad, aufgaben]) => ({ pfad, aufgaben })).sort((a, b) => reihenfolge.compare(a.pfad, b.pfad));
+	}
+}

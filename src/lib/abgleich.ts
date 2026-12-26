@@ -1,4 +1,5 @@
 import { api, ApiFehler, ohneVerbindung } from './api.ts';
+import { Eingang } from './eingang.ts';
 import { type Eintrag, type Lager, textVon } from './lager.ts';
 
 type Server = Pick<typeof api, 'lesen' | 'speichern' | 'verzeichnis' | 'mehrereLesen'>;
@@ -9,11 +10,14 @@ const PAKET = 50;
 export class Abgleich {
 	readonly #lager: Lager;
 	readonly #server: Server;
+	/** Fotos, auf die Notizen schon verweisen */
+	readonly #fotos: Pick<Eingang, 'wartet' | 'senden'>;
 	#ende: Promise<unknown> = Promise.resolve();
 
-	constructor(lager: Lager, server: Server = api) {
+	constructor(lager: Lager, server: Server = api, fotos: Pick<Eingang, 'wartet' | 'senden'> = new Eingang()) {
 		this.#lager = lager;
 		this.#server = server;
+		this.#fotos = fotos;
 	}
 
 	/** Es sendet immer nur einer, auch über Tabs und Service Worker hinweg. */
@@ -26,6 +30,9 @@ export class Abgleich {
 		return lauf;
 	}
 
+	/** Gibt es etwas, das der Server noch nicht hat? */
+	wartet = async () => (await this.#lager.offene()).length > 0 || (await this.#fotos.wartet());
+
 	/**
 	 * Schickt alles Ungesendete zum Server. Ohne Verbindung oder Anmeldung bricht der Lauf ab,
 	 * andere Fehler betreffen nur eine Notiz und werden erst am Ende gemeldet.
@@ -33,6 +40,13 @@ export class Abgleich {
 	senden(keepalive = false): Promise<void> {
 		return this.#einzeln(async () => {
 			let fehler: Error | undefined;
+			// Beim Wegwischen der App reicht die Zeit nur für Text, die Fotos kommen beim nächsten Mal.
+			if (!keepalive) {
+				await this.#fotos.senden().catch((e) => {
+					if (ohneVerbindung(e) || e instanceof ApiFehler) throw e;
+					fehler = e;
+				});
+			}
 			for (const pfad of await this.#lager.offene()) {
 				try {
 					await this.#sendeEine(pfad, keepalive);

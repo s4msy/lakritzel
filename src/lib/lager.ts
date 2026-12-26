@@ -129,6 +129,9 @@ class Dauerhaft implements Speicher {
 	}
 }
 
+/** Der Eintrag mit neuem eigenen Text. Steht wieder da, was der Server schon hat, ist nichts zu senden. */
+const mitText = (e: Eintrag, text: string): Eintrag => ({ ...e, lokal: e.gesendet === null && e.server?.inhalt === text ? null : text });
+
 const mitMarke = (e: Eintrag): Eintrag => {
 	const { offen: _, ...rest } = e;
 	return e.lokal === null ? rest : { ...rest, offen: 1 };
@@ -224,10 +227,7 @@ export class Lager {
 			ziel = pfad;
 			const jetzt = da && textVon(da);
 			if (jetzt === text) return [undefined, undefined];
-			if (da && jetzt === vorher) {
-				const zurueck = da.gesendet === null && da.server?.inhalt === text;
-				return [{ ...da, lokal: zurueck ? null : text }, undefined];
-			}
+			if (da && jetzt === vorher) return [mitText(da, text), undefined];
 			// Der Server war schneller. Mit der alten Basis kann er beide Fassungen zusammenführen.
 			if (!da || da.lokal === null) return [{ pfad, server: da?.davor?.inhalt === vorher ? da.davor : basis, lokal: text, gesendet: null }, undefined];
 			// Ein anderer Tab hat dieselbe Notiz bearbeitet und noch nicht gesendet.
@@ -235,6 +235,21 @@ export class Lager {
 			return [undefined, { pfad: kopie, server: null, lokal: text, gesendet: null }];
 		});
 		return ziel;
+	}
+
+	/**
+	 * Ändert eine Notiz, die in diesem Tab nicht geöffnet ist. `wie` bekommt den Text, der gerade hier liegt,
+	 * und liefert `null`, wenn die Änderung nicht mehr passt. Dann bleibt alles, wie es ist, und die Antwort ist falsch.
+	 */
+	async umschreiben(pfad: string, wie: (text: string) => string | null): Promise<boolean> {
+		let passt = false;
+		await this.#aendern([pfad], ([da]) => {
+			const alt = da && textVon(da);
+			const neu = alt === undefined ? null : wie(alt);
+			passt = neu !== null;
+			return [da && neu !== null && neu !== alt ? mitText(da, neu) : undefined];
+		});
+		return passt;
 	}
 
 	/**

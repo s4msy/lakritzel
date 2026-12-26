@@ -3,14 +3,17 @@ import { assets, immutable } from '$app/manifest';
 import { self } from '$app/service-worker';
 import { Abgleich } from '#lib/abgleich.ts';
 import { ohneVerbindung } from '#lib/api.ts';
-import { BILDLAGER, SENDEN } from '#lib/constants.ts';
+import { ABLEGEN, BILDLAGER, SENDEN } from '#lib/constants.ts';
+import { Eingang } from '#lib/eingang.ts';
 import { Lager } from '#lib/lager.ts';
 
 /** Programm dieser Fassung: Seiten, Skripte, Schriften, Symbole */
 const PROGRAMM = `lakritzel-programm-${version}`;
-const SEITEN = ['/', '/praesentation', '/praesentation/druck', '/praesentation/sprecher'];
+const SEITEN = ['/', ABLEGEN, '/praesentation', '/praesentation/druck', '/praesentation/sprecher'];
 /** So lange darf eine Seite brauchen, bevor die gespeicherte erscheint. */
 const GEDULD = 3_000;
+
+const eingang = new Eingang();
 
 const ordentlich = (p: string) => (p.startsWith('/') ? p : `/${p}`);
 const feste = immutable.map((d) => ordentlich(d.path));
@@ -62,8 +65,13 @@ async function seite(anfrage: Request, pfad: string): Promise<Response> {
 	return (await ausLager(pfad)) ?? netz;
 }
 
+/** Ein geteiltes Foto, das der Server noch nicht hat */
+const vorgemerktes = async (pfad: string) => eingang.bild(decodeURIComponent(pfad.slice('/files/'.length)));
+
 /** Bilder: frisch vom Server, sonst so, wie sie zuletzt zu sehen waren. */
 async function bild(anfrage: Request): Promise<Response> {
+	const vorgemerkt = await vorgemerktes(new URL(anfrage.url).pathname).catch(() => null);
+	if (vorgemerkt) return new Response(vorgemerkt, { headers: { 'Cache-Control': 'no-store' } });
 	const c = await caches.open(BILDLAGER);
 	const da = await c.match(anfrage.url);
 	try {
@@ -73,6 +81,23 @@ async function bild(anfrage: Request): Promise<Response> {
 	} catch (e) {
 		if (da) return da;
 		throw e;
+	}
+}
+
+/** Eine andere App teilt etwas. Es liegt sofort auf dem Gerät, wohin es soll, fragt danach die Seite. */
+async function geteiltes(anfrage: Request): Promise<Response> {
+	try {
+		const f = await anfrage.formData();
+		const text = (name: string) => {
+			const w = f.get(name);
+			return typeof w === 'string' ? w : '';
+		};
+		const s = { titel: text('titel'), text: text('text'), url: text('url'), bilder: f.getAll('bilder').filter((b) => b instanceof File && b.size > 0) as File[] };
+		if (s.titel || s.text || s.url || s.bilder.length) await eingang.annehmen(s);
+		return Response.redirect(ABLEGEN, 303);
+	} catch (e) {
+		console.error('Geteiltes ließ sich nicht annehmen:', e);
+		return Response.redirect(`${ABLEGEN}?fehler`, 303);
 	}
 }
 
@@ -91,8 +116,10 @@ self.addEventListener('message', (e) => {
 self.addEventListener('fetch', (e) => {
 	const { request } = e;
 	const url = new URL(request.url);
-	if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+	if (url.origin !== self.location.origin) return;
 	const { pathname } = url;
+	if (request.method === 'POST' && request.mode === 'navigate' && pathname === ABLEGEN) return e.respondWith(geteiltes(request));
+	if (request.method !== 'GET') return;
 	if (request.mode === 'navigate') {
 		if (SEITEN.includes(pathname)) e.respondWith(seite(request, pathname));
 	} else if (pathname.startsWith('/files/')) {

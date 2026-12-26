@@ -4,7 +4,9 @@
 	import { page } from '$app/state';
 	import { Abgleich } from '#lib/abgleich.ts';
 	import { api, ApiFehler, ohneVerbindung } from '#lib/api.ts';
+	import { type Aufgabe, type Aufgabennotiz, Aufgabensammlung } from '#lib/aufgaben.ts';
 	import { baum, type Ordner, ordnerVon } from '#lib/baum.ts';
+	import Aufgaben from '#lib/components/Aufgaben.svelte';
 	import Farbschalter from '#lib/components/Farbschalter.svelte';
 	import Fundliste from '#lib/components/Fundliste.svelte';
 	import Laufname from '#lib/components/Laufname.svelte';
@@ -14,10 +16,13 @@
 	import Vorlagen from '#lib/components/Vorlagen.svelte';
 	import Vorschlag from '#lib/components/Vorschlag.svelte';
 	import Zeitmaschine from '#lib/components/Zeitmaschine.svelte';
-	import { ANSICHTEN, BILDLAGER, SCHMAL, SENDEN, type Ansicht } from '#lib/constants.ts';
+	import { ABLEGEN, ANSICHTEN, BILDLAGER, SCHMAL, type Ansicht } from '#lib/constants.ts';
+	import { Eingang } from '#lib/eingang.ts';
+	import { abhaken } from '#lib/haken.ts';
 	import { istPraesentation, praesentationSetzen } from '#lib/kopfbereich.ts';
 	import { Lager, type Nachricht, textVon } from '#lib/lager.ts';
 	import { pruefeNotizPfad } from '#lib/pfade.ts';
+	import { spaeterSenden } from '#lib/spaeter.ts';
 	import { type Fund, type Fundnotiz, imNamen, kopfzeilen, muster, type Stelle, Suche, suchwoerter } from '#lib/suche.ts';
 	import { MINUTE, takte } from '#lib/takt.ts';
 	import type { Bescheid, ExportStatus, Fassung, Serverstand } from '#lib/typen.ts';
@@ -28,6 +33,7 @@
 
 	const lager = new Lager();
 	const abgleich = new Abgleich(lager);
+	const eingang = new Eingang();
 
 	function gemerkteAnsicht(): Ansicht {
 		const a = localStorage.getItem('ansicht') ?? '';
@@ -86,7 +92,7 @@
 
 	const praesentation = $derived(istPraesentation(text));
 	const schmutzig = $derived(pfad !== null && text !== gesichert);
-	const uebertragen = $derived(!schmutzig && (pfad === null || !offene.includes(pfad)));
+	const uebertragen = $derived(!schmutzig && (pfad === null ? !offene.length : !offene.includes(pfad)));
 	const stand = $derived(pdfLaeuft ? 'Exportiert …' : uebertragen ? 'Gespeichert' : offline && dauerhaft && !schmutzig ? 'Offline gesichert' : 'Ungespeichert');
 	const suche = $derived(suchwoerter(filter));
 	const treffer = $derived(suche.length ? liste.filter((p) => imNamen(p, suche)) : liste);
@@ -122,6 +128,10 @@
 	function beiAenderung(neu: string) {
 		text = neu;
 		void sichern();
+		baldSenden();
+	}
+
+	function baldSenden() {
 		geschrieben = Date.now();
 		takt?.eiliger();
 		clearTimeout(sendeTimer);
@@ -162,7 +172,7 @@
 	async function speichern(keepalive = false): Promise<boolean> {
 		clearTimeout(sendeTimer);
 		if (!(await sichern())) return false;
-		if (!(await lager.offene()).length) {
+		if (!(await abgleich.wartet())) {
 			offene = [];
 			return true;
 		}
@@ -178,15 +188,6 @@
 		} finally {
 			offene = await lager.offene();
 		}
-	}
-
-	/** Bittet den Browser, bei der nächsten Verbindung selbst zu senden, und den Speicher nicht aufzuräumen. */
-	async function spaeterSenden() {
-		void navigator.storage?.persist?.().catch(() => {});
-		const sw = (await navigator.serviceWorker?.getRegistration()) as
-			| (ServiceWorkerRegistration & { sync?: { register(name: string): Promise<void> } })
-			| undefined;
-		await sw?.sync?.register(SENDEN).catch(() => {});
 	}
 
 	async function abgleichen() {
@@ -219,6 +220,7 @@
 			return;
 		}
 		if (imText) sucheBald(500, true);
+		aufgabenNachlesen(n.pfade);
 		if (n.pfade.some((p) => !liste.includes(p)) || !dauerhaft) liste = await lager.liste();
 		if (pfad && n.pfade.includes(pfad)) await auffrischen();
 	}
@@ -242,8 +244,11 @@
 	let ladelauf = 0;
 
 	async function oeffnen(neu: string | null) {
-		if (neu === pfad) return;
 		const lauf = ++ladelauf;
+		if (neu === pfad) {
+			aufgabenseite = zuAufgaben();
+			return;
+		}
 		if (!(await sichern())) {
 			if (pfad) await goto(adresse(pfad), { replace: true });
 			return;
@@ -252,6 +257,7 @@
 		if (lauf !== ladelauf) return;
 		if (neu === null) {
 			pfad = null;
+			aufgabenseite = zuAufgaben();
 			return;
 		}
 		try {
@@ -259,6 +265,7 @@
 			// Bis hierhin kann in der alten Notiz noch etwas dazugekommen sein.
 			if (lauf !== ladelauf || !(await sichern())) return;
 			pfad = neu;
+			aufgabenseite = false;
 			text = gesichert = textVon(e);
 			basis = e.server;
 			pdf = null;
@@ -274,6 +281,7 @@
 			melde(e);
 			fehler = (e as Error).message;
 			pfad = null;
+			aufgabenseite = false;
 		}
 	}
 
@@ -343,10 +351,12 @@
 		untrack(() => flaeche)?.finde(null);
 	});
 
-	async function zurStelle(p: string, stelle: Stelle, e: MouseEvent) {
+	const zurStelle = (p: string, stelle: Stelle, e: MouseEvent) => zurZeile(p, stelle.zeile, suche, e);
+
+	async function zurZeile(p: string, zeile: number, woerter: string[], e: MouseEvent) {
 		// In einem neuen Tab geht die Notiz ganz normal auf.
 		if (e.ctrlKey || e.metaKey || e.shiftKey) return;
-		sprung = { pfad: p, zeile: stelle.zeile, muster: muster(suche) };
+		sprung = { pfad: p, zeile, muster: muster(woerter) };
 		leiste = false;
 		if (p !== pfad) return;
 		e.preventDefault();
@@ -363,6 +373,56 @@
 		if (s.pfad !== pfad) return;
 		const fund: Fund = { muster: s.muster, zeile: s.zeile, kopf: s.zeile < kopfzeilen(text) };
 		flaeche?.finde(fund);
+	}
+
+	/* ---------- Aufgaben aus allen Notizen ---------- */
+
+	const AUFGABEN = '/?aufgaben';
+	const zuAufgaben = () => page.url.searchParams.has('aufgaben');
+	/** Folgt der Adresse erst, wenn die geöffnete Notiz gesichert oder die nächste geladen ist. */
+	let aufgabenseite = $state(false);
+	let aufgaben = $state.raw<Aufgabennotiz[]>([]);
+	const aufgabenzahl = $derived(aufgaben.reduce((n, { aufgaben: a }) => n + a.filter((x) => !x.erledigt).length, 0));
+	const aufgabenstelle = { oben: 0 };
+	const sammlung = new Aufgabensammlung();
+	const geaendert = new Set<string>();
+	let lesetimer: ReturnType<typeof setTimeout> | undefined;
+	let ersterBlick: Promise<void> = Promise.resolve();
+
+	/** Liste und Aufgaben erscheinen zusammen, damit nichts nachrutscht. */
+	async function ersteAnzeige() {
+		const [alle, namen] = await Promise.all([lager.alle(), lager.liste()]);
+		sammlung.setze(alle);
+		aufgaben = sammlung.liste();
+		liste = namen;
+	}
+
+	function aufgabenNachlesen(pfade: string[]) {
+		for (const p of pfade) geaendert.add(p);
+		clearTimeout(lesetimer);
+		lesetimer = setTimeout(async () => {
+			await ersterBlick;
+			const jetzt = [...geaendert];
+			geaendert.clear();
+			await Promise.all(jetzt.map(async (p) => sammlung.aendere(p, await lager.lesen(p))));
+			aufgaben = sammlung.liste();
+		}, 250);
+	}
+
+	async function aufgabeHaken(p: string, a: Aufgabe, an: boolean): Promise<boolean> {
+		try {
+			const da = await lager.umschreiben(p, (t) => abhaken(t, a, an));
+			sammlung.aendere(p, await lager.lesen(p));
+			aufgaben = sammlung.liste();
+			if (da) baldSenden();
+			else hinweis = `„${a.text}“ steht so nicht mehr in der Notiz „${name(p)}“. Die Liste ist jetzt auf dem neuesten Stand.`;
+			return da;
+		} catch (e) {
+			melde(e);
+			return false;
+		} finally {
+			dauerhaft = lager.dauerhaft;
+		}
 	}
 
 	/* ---------- Stand des Servers ---------- */
@@ -403,7 +463,7 @@
 			if (offline) gespiegelt = null;
 			if (abgemeldet) fehler = null;
 			offline = abgemeldet = false;
-			if ((await lager.offene()).length && !(await speichern())) return;
+			if ((await abgleich.wartet()) && !(await speichern())) return;
 			await uebernehmen(neu);
 			if (pdf?.zustand === 'laeuft' && !pdfLaeuft) await exportStand();
 		} catch (e) {
@@ -419,9 +479,15 @@
 		};
 		farbe();
 		dunkles.addEventListener('change', farbe);
-		void lager.liste().then((l) => (liste = l));
+		ersterBlick = ersteAnzeige().catch(melde);
 		void lager.offene().then((o) => (offene = o));
 		const taub = lager.hoeren((n) => void beiNachricht(n));
+		// Geteilt, aber noch nicht abgelegt, etwa weil erst eine Anmeldung nötig war
+		const ablegen = async () => {
+			const { sendungen } = await eingang.geteilte().catch(() => ({ sendungen: [] }));
+			if (sendungen.length) await goto(ABLEGEN);
+		};
+		if (!page.url.searchParams.has('notiz')) void ablegen();
 		void nachsehen();
 		void navigator.serviceWorker?.ready.then((sw) => sw.active?.postMessage('seiten'));
 		const verbunden = () => void nachsehen();
@@ -441,6 +507,7 @@
 		return () => {
 			taub();
 			clearTimeout(suchtimer);
+			clearTimeout(lesetimer);
 			takt?.halt();
 			removeEventListener('online', verbunden);
 			removeEventListener('offline', getrennt);
@@ -665,6 +732,8 @@
 			return;
 		}
 		await lager.leeren();
+		await eingang.leeren().catch(() => {});
+		for (const k of ['ablegen', 'ablegen-art']) localStorage.removeItem(k);
 		localStorage.removeItem('zugeklappt');
 		await globalThis.caches?.delete(BILDLAGER);
 		formular.submit();
@@ -715,7 +784,7 @@
 <!-- Beim Drehen des Handys kann aus dem Menü eine Knopfreihe werden. -->
 <svelte:window onresize={() => mehr?.hidePopover()} />
 
-<svelte:head><title>{pfad ? `${name(pfad)} · Lakritzel` : 'Lakritzel'}</title></svelte:head>
+<svelte:head><title>{pfad ? `${name(pfad)} · Lakritzel` : aufgabenseite ? 'Offene Aufgaben · Lakritzel' : 'Lakritzel'}</title></svelte:head>
 
 <div class={['app', { leiste }]}>
 	<nav aria-label="Notizen">
@@ -723,6 +792,9 @@
 			<input type="search" placeholder="Notizen durchsuchen" aria-label="Notizen durchsuchen" bind:value={filter} />
 			<button class="haupt" onclick={() => dialogOeffnen('neu')}>Neu</button>
 		</div>
+		{#if aufgabenzahl || aufgabenseite}
+			<a class="aufgaben" href={AUFGABEN} aria-current={aufgabenseite ? 'page' : undefined} onclick={() => (leiste = false)}><Symbol name="aufgaben" />Offene Aufgaben<span>{aufgabenzahl}</span></a>
+		{/if}
 		<p class="ansage" role="status">{funde ? (new Set([...treffer, ...funde.map((f) => f.pfad)]).size || 'Keine') + ' Notizen gefunden' : ''}</p>
 		<div class="liste" bind:this={listenfeld} tabindex="-1">
 			{#if treffer.length}
@@ -749,7 +821,7 @@
 
 	<main>
 		<header>
-			<button class="menue" aria-label="Notizen" aria-expanded={leiste} onclick={() => (leiste = !leiste)}><Symbol name="menue" />{#if !pfad}Notizen{/if}</button>
+			<button class="menue" aria-label="Notizen" aria-expanded={leiste} onclick={() => (leiste = !leiste)}><Symbol name="menue" />{#if !pfad && !aufgabenseite}Notizen{/if}</button>
 			{#if pfad}
 				<div class="titel">
 					<h1 title={pfad}>{name(pfad)}</h1>
@@ -779,6 +851,11 @@
 					{@render aktion('tex', 'TeX', offline ? NUR_ONLINE : undefined, () => exportieren('tex'), pdfLaeuft || offline)}
 					{@render aktion('fassungen', 'Fassungen', offline ? NUR_ONLINE : 'Frühere Fassungen ansehen und zurückholen', () => zeitmaschine?.fassungen(pfad!, () => text), offline)}
 					{#if offline}<p>Fassungen, Vorlage, PDF und TeX gehen erst wieder mit Netz.</p>{/if}
+				</div>
+			{:else if aufgabenseite}
+				<div class="titel">
+					<h1>Offene Aufgaben</h1>
+					<span class="stand" aria-live="polite">{stand}</span>
 				</div>
 			{/if}
 		</header>
@@ -820,6 +897,8 @@
 
 		{#if pfad}
 			<Schreibflaeche bind:this={flaeche} {pfad} {dunkel} {ansicht} notizen={liste} {praesentation} beiPraesentation={praesentationWechseln} beiVorlage={offline ? undefined : () => vorlagen?.oeffnen(text)} {beiAenderung} beiSpeichern={abgleichen} />
+		{:else if aufgabenseite}
+			<Aufgaben notizen={aufgaben} stelle={aufgabenstelle} {adresse} beiHaken={aufgabeHaken} beiSprung={(p, a, e) => zurZeile(p, a.zeile, [a.text], e)} />
 		{:else}
 			<div class="start">
 				<h1>Lakritzel</h1>
@@ -889,6 +968,28 @@
 	.navfuss {
 		flex-wrap: wrap;
 		border-top: 1px solid var(--color-border);
+	}
+	.aufgaben {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		margin: 0 var(--space-3) var(--space-2);
+		padding: var(--space-2);
+		border-radius: var(--radius);
+		color: inherit;
+		text-decoration: none;
+	}
+	.aufgaben:is(:hover, [aria-current]) {
+		background: var(--color-bg);
+	}
+	.aufgaben[aria-current] {
+		color: var(--color-primary);
+		font-weight: 700;
+	}
+	.aufgaben span {
+		margin-left: auto;
+		color: var(--color-muted);
+		font-variant-numeric: tabular-nums;
 	}
 	.navfuss form {
 		display: contents;

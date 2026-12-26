@@ -93,6 +93,19 @@ test('Beide Seiten geändert: Verschiedene Stellen verschmelzen, gleiche ergeben
 	expect([await a.text('n.md'), await a.text(kopie)]).toEqual(['wieder anders', 'ganz anders']);
 });
 
+test('Zwei Geräte haken benachbarte Zeilen ab: keine Konfliktkopie', async () => {
+	await ablage.speichern('l.md', '- [ ] a\n- [ ] b\n', null);
+	const [a, b] = [geraet(), geraet()];
+	await a.abgleich.spiegeln();
+	await b.abgleich.spiegeln();
+	await a.tippe('l.md', '- [x] a\n- [ ] b\n');
+	await b.tippe('l.md', '- [ ] a\n- [x] b\n');
+	await a.abgleich.senden();
+	await b.abgleich.senden();
+	expect([await dort('l.md'), await b.text('l.md')]).toEqual(['- [x] a\n- [x] b\n', '- [x] a\n- [x] b\n']);
+	expect(await ablage.liste()).toEqual(['l.md', 'n.md']);
+});
+
 test('Verlorene Antwort: Weiterschreiben ergibt keinen Konflikt mit sich selbst', async () => {
 	const g = geraet();
 	await g.abgleich.spiegeln();
@@ -178,4 +191,38 @@ test('Fällt der Speicher des Browsers aus, geht es im Arbeitsspeicher weiter', 
 	expect(await lager.schreiben('n.md', 'neu', 'alt', { inhalt: 'alt', hash: 'h' })).toBe('n.md');
 	expect(lager.dauerhaft).toBe(false);
 	expect(await lager.lesen('n.md')).toMatchObject({ server: { hash: 'h' }, lokal: 'neu' });
+});
+
+test('Geteiltes am Ende einer Notiz verträgt sich mit Änderungen von anderswo', async () => {
+	const g = geraet();
+	await g.abgleich.spiegeln();
+	expect(await g.lager.umschreiben('fehlt.md', (t) => t)).toBe(false);
+	expect(await g.lager.umschreiben('n.md', (t) => `${t}\n\nneu\n`)).toBe(true);
+	await ablage.speichern('n.md', mit(0, 'fremd').join('\n'), (await ablage.lesen('n.md')).hash);
+	await g.abgleich.senden();
+	expect(await dort('n.md')).toBe(`${mit(0, 'fremd').join('\n')}\n\nneu\n`);
+});
+
+test('Fotos gehen vor den Notizen hinaus, ein kaputtes hält die Notizen nicht auf', async () => {
+	const lager = new Lager(new Fluechtig());
+	const lauf: string[] = [];
+	let fehler: Error | null = null;
+	const abgleich = new Abgleich(
+		lager,
+		{ lesen: async () => ({ inhalt: '', hash: 'h' }), speichern: async (pfad) => (lauf.push(pfad), { pfad, hash: 'h', konflikt: false }), verzeichnis: async () => ({}), mehrereLesen: async () => [] },
+		{
+			wartet: async () => true,
+			senden: async () => {
+				lauf.push('fotos');
+				if (fehler) throw fehler;
+			}
+		}
+	);
+	await lager.anlegen('a.md', 'a');
+	fehler = new ApiFehler(0, 'weg');
+	await expect(abgleich.senden()).rejects.toThrow('weg');
+	expect(lauf).toEqual(['fotos']);
+	fehler = new Error('Ein Foto ließ sich nicht übertragen');
+	await expect(abgleich.senden()).rejects.toThrow('Ein Foto');
+	expect(lauf).toEqual(['fotos', 'fotos', 'a.md']);
 });

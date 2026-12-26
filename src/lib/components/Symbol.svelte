@@ -1,6 +1,7 @@
 <script lang="ts" module>
 	const PFADE = {
 		menue: 'M4 6h16M4 12h16M4 18h16',
+		aufgaben: 'M4 4h16v16H4zM8 12l3 3 5-6',
 		klappen: 'M9 6l6 6-6 6',
 		mehr: 'M12 5h.01M12 12h.01M12 19h.01',
 		stift: 'M4 20h4L19 9l-4-4L4 16zM12.5 7.5l4 4',

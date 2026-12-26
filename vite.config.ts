@@ -18,7 +18,7 @@ export default defineConfig({
 					'script-src': ['self'],
 					// CodeMirror, KaTeX und Mermaid setzen Stile direkt am Element
 					'style-src': ['self', 'unsafe-inline'],
-					'img-src': ['self', 'data:', 'https:'],
+					'img-src': ['self', 'data:', 'blob:', 'https:'],
 					'font-src': ['self', 'data:'],
 					'object-src': ['none'],
 					'base-uri': ['self'],

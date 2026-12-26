@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Altfassung, Fassung, SpeicherErgebnis, SyncStatus } from '#lib/typen.ts';
 import { BILDORDNER } from '#lib/constants.ts';
+import { hakenVereinen } from '#lib/haken.ts';
 import { einbindungen } from './einbindungen.ts';
 import { bilderVon, BILDWEGE, bildUmbenennen, type Eintrag, entziffern, fassungenVon, geloeschteVon, LOG, wegeAnpassen } from './historie.ts';
 import { bildname, innerhalb, pruefeNotizPfad, PfadFehler, pruefePfad } from './pfade.ts';
@@ -219,7 +220,7 @@ export class Ablage {
 			if (aktuell?.hash === neu) return { pfad: p, hash: neu, konflikt: false };
 			if (aktuell && aktuell.hash !== basis) {
 				if (basisInhalt !== undefined && hash(basisInhalt) === basis) {
-					const beides = await this.#verschmelzen(aktuell.inhalt, basisInhalt, inhalt);
+					const beides = (await this.#verschmelzen(aktuell.inhalt, basisInhalt, inhalt)) ?? hakenVereinen(aktuell.inhalt, basisInhalt, inhalt);
 					if (beides !== null) {
 						await this.#schreiben(p, beides);
 						return { pfad: p, hash: neu, konflikt: false, zusammengefuehrt: { inhalt: beides, hash: hash(beides) } };

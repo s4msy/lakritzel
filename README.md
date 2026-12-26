@@ -71,6 +71,8 @@ Teilen, Umbenennen (Stift) und Löschen (Mülleimer) stehen in der Notizliste ne
 
 Das Suchfeld über der Liste findet Notizen am Namen und am Inhalt. Mehrere Wörter müssen alle vorkommen, egal wo, in Anführungszeichen zählt die genaue Wortfolge: `"neue Heizung"`. Groß- und Kleinschreibung ist egal, Markdown-Zeichen stören nicht. Unter „Im Text“ führt jede Stelle direkt dorthin, die Treffer sind in der Notiz markiert, bis du weiterschreibst oder das Suchfeld leerst. Gesucht wird auf dem Gerät, also auch ohne Netz und in Text, der noch nicht auf dem Server ist.
 
+„Offene Aufgaben“ über der Liste sammelt alle leeren Kästchen (`- [ ] Müller anrufen`) aus allen Notizen auf einer Seite, sobald es welche gibt. Ein Haken dort ist auch in der Notiz gesetzt, ein Klick auf den Text führt zur Stelle in der Notiz. Abgehaktes bleibt durchgestrichen stehen, bis du die Seite verlässt, ein zweiter Klick nimmt den Haken zurück. Auch das geht ohne Netz. Hakst du auf zwei Geräten in derselben Liste ab, werden beide Haken übernommen.
+
 In „Beides“ rollen beide Seiten gemeinsam, egal auf welcher du scrollst. Die Werkzeugleiste wirkt dort, wo zuletzt geschrieben wurde. In Tabellen, Links, Formeln und Codeblöcken erscheinen unten passende Werkzeuge. Links öffnen sich mit Strg+Klick. Wer Markdown kennt, tippt es im Kritzeln einfach: `# `, `- `, `[ ] `, `**fett**` und `$x^2$` werden sofort umgesetzt.
 
 Absätze und Überschriften lassen sich linksbündig, zentriert oder rechtsbündig setzen, auch in Folien und PDF. In Tabellen gelten die drei Knöpfe für die ganze Spalte. Markdown selbst kennt keine Ausrichtung, deshalb steht in der Datei die Schreibweise von Pandoc, mit Leerzeile davor:
@@ -103,12 +105,23 @@ Beides liest Lakritzel aus der Git-Historie. Es reicht also so weit zurück wie 
 - **Gleicher Name:** Gibt es unter dem Namen einer gelöschten Notiz schon eine neue, steht die alte nicht im Papierkorb, sondern unter „Fassungen“ der neuen. Liegt unter dem Namen eines Bildes inzwischen ein anderes, kommt das alte mit einer Nummer zurück.
 - **Endgültig löschen** gibt es nicht. Auch gelöschte Texte bleiben in Git, bis jemand die Historie des Repos umschreibt.
 
+## Vom Handy teilen
+
+Unter Android steht die installierte App im Teilen-Menü, so wie andere Apps auch. Links, Texte und Fotos landen in einer neuen Notiz oder am Ende einer bestehenden. Lakritzel merkt sich die bestehende Notiz, die du zuletzt gewählt hast, ein Merkzettel ist also gleich wieder eingestellt.
+
+- **Voraussetzung:** Android mit Chrome, Edge oder Samsung Internet, Lakritzel über HTTPS installiert („App installieren“) und einmal geöffnet. iPhones und Firefox können das nicht.
+- **Nach dem Update auf diese Version** erscheint der Eintrag nicht sofort: Chrome erneuert installierte Apps frühestens nach einem Tag, bei geschlossener App, am Ladekabel und im WLAN. Schneller geht es, die App zu entfernen und neu zu installieren. Achte vorher darauf, dass alles übertragen ist.
+- **Links** stehen mit dem Titel der Seite in der Notiz, eine markierte Textstelle als Zitat darunter.
+- **Fotos** werden auf 2560 Pixel verkleinert und verlieren ihren Aufnahmeort. HEIC kann der Browser nicht lesen.
+- **Ohne Netz** geht alles genauso. Notiz und Fotos liegen auf dem Gerät und gehen hinaus, sobald wieder Netz da ist.
+- **Abgemeldet:** Das Geteilte wartet auf dem Gerät und erscheint nach der Anmeldung.
+
 ## Ohne Netz
 
-Nach der ersten Anmeldung liegen alle Notizen auch auf dem Gerät. Lakritzel startet dann ohne Netz, Lesen, Schreiben, Anlegen und Präsentieren funktionieren weiter. Neben dem Titel steht „Offline gesichert“. Sobald der Server wieder erreichbar ist, gehen die Änderungen von selbst hinaus. Chrome und Edge holen das auch nach, wenn Lakritzel geschlossen ist, andere Browser beim nächsten Öffnen.
+Nach der ersten Anmeldung liegen alle Notizen auch auf dem Gerät. Lakritzel startet dann ohne Netz, Lesen, Schreiben, Anlegen, Abhaken und Präsentieren funktionieren weiter. Neben dem Titel steht „Offline gesichert“. Sobald der Server wieder erreichbar ist, gehen die Änderungen von selbst hinaus. Chrome und Edge holen das auch nach, wenn Lakritzel geschlossen ist, andere Browser beim nächsten Öffnen.
 
 - **Voraussetzung:** HTTPS, sonst erlauben Browser keinen Start ohne Netz. Am Handy am besten über das Browsermenü installieren („App installieren“).
-- **Nur mit Netz:** PDF, TeX, Vorlagen, frühere Fassungen, Papierkorb, Bilder einfügen, umbenennen, löschen, abmelden.
+- **Nur mit Netz:** PDF, TeX, Vorlagen, frühere Fassungen, Papierkorb, Bilder in den Editor einfügen, umbenennen, löschen, abmelden.
 - **Bilder** sind ohne Netz zu sehen, wenn sie auf diesem Gerät schon einmal angezeigt wurden.
 - **Anderswo gelöscht oder umbenannt:** Hast du dieselbe Notiz unterwegs bearbeitet, taucht sie unter dem alten Namen wieder auf. So geht dein Text nicht verloren.
 - **Auf dem Gerät** liegen die Notizen unverschlüsselt im Speicher des Browsers und lassen sich ohne Netz auch ohne Anmeldung lesen. „Abmelden“ entfernt sie. Wer im Browser die Websitedaten löscht, verliert, was noch nicht übertragen war.

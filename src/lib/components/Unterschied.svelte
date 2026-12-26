@@ -44,16 +44,10 @@
 		{@render text(kopf(alt!), kopf(neu))}
 	</section>
 {/if}
-<div class="flaeche" hidden={quelltext}><Kritzeln bind:this={blatt} {pfad} {dunkel} {dateien} nurLesen {vergleich} /></div>
+<div hidden={quelltext}><Kritzeln bind:this={blatt} {pfad} {dunkel} {dateien} nurLesen {vergleich} /></div>
 {#if quelltext}{@render text(alt ?? neu, neu)}{/if}
 
 <style>
-	.flaeche {
-		height: 100%;
-	}
-	.kopfbereich + .flaeche {
-		height: auto;
-	}
 	h3 {
 		margin: var(--space-3) var(--space-4) 0;
 		font-size: 1rem;

@@ -93,10 +93,10 @@ export const api = {
 		return ruf<{ id: string }>('/api/templates', 'POST', daten);
 	},
 	vorlageEntfernen: (id: string) => ruf<object>(`/api/templates/${id}`, 'DELETE'),
-	bildHochladen: (bild: File) => {
+	bildHochladen: (bild: File, frist?: number) => {
 		const daten = new FormData();
 		daten.set('bild', bild);
-		return ruf<{ pfad: string }>('/api/images', 'POST', daten);
+		return ruf<{ pfad: string }>('/api/images', 'POST', daten, { frist });
 	},
 	exportStatus: (pfad: string) => ruf<ExportStatus>(`/api/export/${alsUrl(pfad)}`),
 	exportUrl: (pfad: string, format: 'pdf' | 'tex') => `/api/export/${alsUrl(pfad)}?format=${format}`,
