@@ -7,6 +7,7 @@
 		stelle,
 		adresse,
 		beiHaken,
+		beiAusblenden,
 		beiSprung
 	}: {
 		notizen: Aufgabennotiz[];
@@ -15,6 +16,8 @@
 		adresse: (pfad: string) => string;
 		/** Falsch, wenn sich der Haken nicht setzen ließ */
 		beiHaken: (pfad: string, a: Aufgabe, an: boolean) => Promise<boolean>;
+		/** Hält eine Notiz aus der Übersicht heraus oder holt sie zurück. */
+		beiAusblenden: (pfad: string, aus: boolean) => Promise<void>;
 		beiSprung: (pfad: string, a: Aufgabe, e: MouseEvent) => void;
 	} = $props();
 
@@ -22,9 +25,12 @@
 	const kennung = (pfad: string, a: Aufgabe) => `${pfad}\n${a.zeile}\n${a.text}`;
 	const zuSehen = $derived(
 		notizen
+			.filter((n) => !n.ausgeblendet)
 			.map(({ pfad, aufgaben }) => ({ pfad, aufgaben: aufgaben.filter((a) => !a.erledigt || gerade.includes(kennung(pfad, a))) }))
 			.filter((n) => n.aufgaben.length)
 	);
+	const offene = (n: Aufgabennotiz) => n.aufgaben.filter((a) => !a.erledigt).length;
+	const ausgeblendet = $derived(notizen.filter((n) => n.ausgeblendet && offene(n)));
 	const name = (p: string) => p.slice(p.lastIndexOf('/') + 1).replace(/\.md$/i, '');
 	const ordner = (p: string) => p.slice(0, Math.max(0, p.lastIndexOf('/')));
 
@@ -34,10 +40,20 @@
 		if (!gerade.includes(k)) gerade.push(k);
 		if (!(await beiHaken(pfad, a, an))) box.checked = !an;
 	}
+
+	let seite: HTMLElement;
+
+	async function ausblenden(pfad: string, aus: boolean) {
+		await beiAusblenden(pfad, aus);
+		// Den Knopf gibt es danach nicht mehr.
+		seite.focus({ preventScroll: true });
+	}
 </script>
 
 <div
 	class="seite"
+	tabindex="-1"
+	bind:this={seite}
 	{@attach (el) => {
 		el.scrollTop = stelle.oben;
 	}}
@@ -46,7 +62,9 @@
 	<div class="spalte">
 		{#each zuSehen as n (n.pfad)}
 			<section aria-label={name(n.pfad)}>
-				<h2><a href={adresse(n.pfad)}>{name(n.pfad)}</a>{#if ordner(n.pfad)}<span>{ordner(n.pfad)}</span>{/if}</h2>
+				<h2><a href={adresse(n.pfad)}>{name(n.pfad)}</a>{#if ordner(n.pfad)}<span>{ordner(n.pfad)}</span>{/if}
+					<button onclick={() => ausblenden(n.pfad, true)} aria-label="„{name(n.pfad)}“ ausblenden" title="Aufgaben dieser Notiz hier nicht mehr zeigen">Ausblenden</button>
+				</h2>
 				<ul>
 					{#each n.aufgaben as a (a.zeile)}
 						<li style:--tiefe={Math.min(a.tiefe, 4)}>
@@ -57,8 +75,21 @@
 				</ul>
 			</section>
 		{:else}
-			<p class="leer">Nichts offen. Neue Aufgaben entstehen in deinen Notizen, mit „Aufgabenliste“ in der Werkzeugleiste.</p>
+			<p class="leer">Nichts offen{ausgeblendet.length ? ', außer in ausgeblendeten Notizen' : ''}. Neue Aufgaben entstehen in deinen Notizen, mit „Aufgabenliste“ in der Werkzeugleiste.</p>
 		{/each}
+		{#if ausgeblendet.length}
+			<details>
+				<summary>{ausgeblendet.length === 1 ? '1 Notiz' : `${ausgeblendet.length} Notizen`} ausgeblendet</summary>
+				<ul>
+					{#each ausgeblendet as n (n.pfad)}
+						<li class="weg">
+							<a href={adresse(n.pfad)}>{name(n.pfad)}<small>{ordner(n.pfad) ? `${ordner(n.pfad)}, ` : ''}{offene(n)} offen</small></a>
+							<button onclick={() => ausblenden(n.pfad, false)} aria-label="„{name(n.pfad)}“ einblenden">Einblenden</button>
+						</li>
+					{/each}
+				</ul>
+			</details>
+		{/if}
 	</div>
 </div>
 
@@ -67,6 +98,9 @@
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
+	}
+	.seite:focus {
+		outline: none;
 	}
 	.spalte {
 		max-width: 46rem;
@@ -96,6 +130,31 @@
 		font-size: 0.875rem;
 		font-weight: 400;
 	}
+	button {
+		min-height: 2.25rem;
+		margin-left: auto;
+		border-color: transparent;
+		background: none;
+		color: var(--color-muted);
+		font-size: 0.875rem;
+		font-weight: 400;
+	}
+	details {
+		margin-top: var(--space-5);
+		color: var(--color-muted);
+	}
+	summary {
+		padding: var(--space-2);
+		border-radius: var(--radius);
+		cursor: pointer;
+	}
+	.weg {
+		align-items: center;
+	}
+	small {
+		margin-left: var(--space-3);
+		font-size: 0.875rem;
+	}
 	ul {
 		list-style: none;
 		margin: 0;
@@ -103,7 +162,7 @@
 	}
 	li {
 		display: flex;
-		margin-left: calc(var(--tiefe) * 1.75rem);
+		margin-left: calc(var(--tiefe, 0) * 1.75rem);
 	}
 	label {
 		display: grid;
@@ -147,6 +206,9 @@
 		label {
 			width: 2.75rem;
 			height: 2.75rem;
+		}
+		button {
+			min-height: 2.75rem;
 		}
 		li a {
 			padding-block: 0.625rem;

@@ -94,6 +94,9 @@ test('Sammlung folgt Änderungen und Löschungen', async () => {
 	await l.umschreiben('leer.md', () => '- [ ] doch\n');
 	s.aendere('leer.md', await l.lesen('leer.md'));
 	expect(s.liste().map((n) => n.pfad)).toEqual(['b 10.md', 'leer.md']);
+	await l.umschreiben('leer.md', (t) => `---\naufgaben: nein\n---\n${t}`);
+	s.aendere('leer.md', await l.lesen('leer.md'));
+	expect(s.liste().map((n) => n.ausgeblendet)).toEqual([false, true]);
 });
 
 test('Textvorlagen und ihre freien Stellen sind keine Aufgaben', () => {

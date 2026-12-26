@@ -21,7 +21,7 @@
 	import { ABLEGEN, ANSICHTEN, BILDLAGER, SCHMAL, type Ansicht } from '#lib/constants.ts';
 	import { Eingang } from '#lib/eingang.ts';
 	import { abhaken } from '#lib/haken.ts';
-	import { istPraesentation, praesentationSetzen } from '#lib/kopfbereich.ts';
+	import { aufgabenAusblenden, istPraesentation, praesentationSetzen } from '#lib/kopfbereich.ts';
 	import { type Eintrag, Lager, type Nachricht, textVon } from '#lib/lager.ts';
 	import { pruefeNotizPfad } from '#lib/pfade.ts';
 	import { spaeterSenden } from '#lib/spaeter.ts';
@@ -387,7 +387,10 @@
 	/** Folgt der Adresse erst, wenn die geöffnete Notiz gesichert oder die nächste geladen ist. */
 	let aufgabenseite = $state(false);
 	let aufgaben = $state.raw<Aufgabennotiz[]>([]);
-	const aufgabenzahl = $derived(aufgaben.reduce((n, { aufgaben: a }) => n + a.filter((x) => !x.erledigt).length, 0));
+	const offeneIn = (n: Aufgabennotiz) => n.aufgaben.filter((a) => !a.erledigt).length;
+	const aufgabenzahl = $derived(aufgaben.reduce((n, a) => n + (a.ausgeblendet ? 0 : offeneIn(a)), 0));
+	/** Auch wenn alles Offene ausgeblendet ist, muss der Weg zum Einblenden bleiben. */
+	const aufgabenlink = $derived(aufgabenseite || aufgaben.some(offeneIn));
 	const aufgabenstelle = { oben: 0 };
 	const sammlung = new Aufgabensammlung();
 	const geaendert = new Set<string>();
@@ -416,16 +419,22 @@
 	}
 
 	async function aufgabeHaken(p: string, a: Aufgabe, an: boolean): Promise<boolean> {
+		const da = await notizUmschreiben(p, (t) => abhaken(t, a, an));
+		if (da === false) hinweis = `„${a.text}“ steht so nicht mehr in der Notiz „${name(p)}“. Die Liste ist jetzt auf dem neuesten Stand.`;
+		return da === true;
+	}
+
+	/** Ändert eine Notiz aus der Übersicht heraus. Falsch: Die Änderung passt nicht mehr. `null`: Es ging schief und ist gemeldet. */
+	async function notizUmschreiben(p: string, wie: (text: string) => string | null): Promise<boolean | null> {
 		try {
-			const da = await lager.umschreiben(p, (t) => abhaken(t, a, an));
+			const da = await lager.umschreiben(p, wie);
 			sammlung.aendere(p, await lager.lesen(p));
 			aufgaben = sammlung.liste();
 			if (da) baldSenden();
-			else hinweis = `„${a.text}“ steht so nicht mehr in der Notiz „${name(p)}“. Die Liste ist jetzt auf dem neuesten Stand.`;
 			return da;
 		} catch (e) {
 			melde(e);
-			return false;
+			return null;
 		} finally {
 			dauerhaft = lager.dauerhaft;
 		}
@@ -816,7 +825,7 @@
 			<input type="search" placeholder="Notizen durchsuchen" aria-label="Notizen durchsuchen" bind:value={filter} />
 			<button class="haupt" onclick={neueNotiz}>Neu</button>
 		</div>
-		{#if aufgabenzahl || aufgabenseite}
+		{#if aufgabenlink}
 			<a class="aufgaben" href={AUFGABEN} aria-current={aufgabenseite ? 'page' : undefined} onclick={() => (leiste = false)}><Symbol name="aufgaben" />Offene Aufgaben<span>{aufgabenzahl}</span></a>
 		{/if}
 		<p class="ansage" role="status">{funde ? (new Set([...treffer, ...funde.map((f) => f.pfad)]).size || 'Keine') + ' Notizen gefunden' : ''}</p>
@@ -925,7 +934,7 @@
 				<p class="erwaehnt">Erwähnt in: {#each erwaehnt as p, i (p)}{i ? ', ' : ''}<a href={adresse(p)} title={p.replace(/\.md$/i, '')}>{name(p)}</a>{/each}</p>
 			{/if}
 		{:else if aufgabenseite}
-			<Aufgaben notizen={aufgaben} stelle={aufgabenstelle} {adresse} beiHaken={aufgabeHaken} beiSprung={(p, a, e) => zurZeile(p, a.zeile, [a.text], e)} />
+			<Aufgaben notizen={aufgaben} stelle={aufgabenstelle} {adresse} beiHaken={aufgabeHaken} beiAusblenden={async (p, aus) => void (await notizUmschreiben(p, (t) => aufgabenAusblenden(t, aus)))} beiSprung={(p, a, e) => zurZeile(p, a.zeile, [a.text], e)} />
 		{:else}
 			<div class="start">
 				<h1>Lakritzel</h1>

@@ -95,20 +95,32 @@ export function kopfErsetzen(text: string, ersetze: (s: string) => string): stri
 	return `---\n${doc.toString({ lineWidth: 0 }).trimEnd()}\n---\n${rumpf}`;
 }
 
-const TYP = /^type[ \t]*:[ \t]*(["']?)([^"'#\r\n]*?)\1[ \t]*(?:#.*)?$/m;
+/** Findet eine einzelne Zeile auf der obersten Ebene des Kopfbereichs, ohne ihn ganz zu zerlegen. */
+const zeileMit = (name: string) => new RegExp(`^${name}[ \\t]*:[ \\t]*(["']?)([^"'#\\r\\n]*?)\\1[ \\t]*(?:#.*)?$`, 'm');
+const wertVon = (text: string, muster: RegExp) => muster.exec(KOPF.exec(text)?.[1] ?? '')?.[2].toLowerCase();
 
-/** `type: slide` im Kopfbereich macht eine Notiz zur Präsentation, wie bei HedgeDoc. */
-export const istPraesentation = (text: string) => TYP.exec(KOPF.exec(text)?.[1] ?? '')?.[2].toLowerCase() === 'slide';
-
-/** Ändert nur die Zeile `type`. Der übrige Kopfbereich behält seinen Wortlaut. */
-export function praesentationSetzen(text: string, an: boolean): string {
-	if (an === istPraesentation(text)) return text;
+/** Setzt oder entfernt (`null`) nur diese Zeile. Der übrige Kopfbereich behält seinen Wortlaut. */
+function zeileSetzen(text: string, muster: RegExp, neu: string | null): string {
 	const kopf = KOPF.exec(text);
-	if (!kopf) return `---\ntype: slide\n---\n${text.startsWith('\n') ? '' : '\n'}${text}`;
+	if (!kopf) return neu === null ? text : `---\n${neu}\n---\n${text.startsWith('\n') ? '' : '\n'}${text}`;
 	const rumpf = text.slice(kopf[0].length);
-	const zeilen = kopf[1].split('\n').filter((z) => !TYP.test(z));
-	if (an) zeilen.unshift('type: slide');
+	const zeilen = kopf[1].split('\n').filter((z) => !muster.test(z));
+	if (neu !== null) zeilen.unshift(neu);
 	if (!zeilen.some((z) => z.trim())) return rumpf.replace(/^\r?\n/, '');
 	const ab = kopf[0].indexOf('\n') + 1;
 	return kopf[0].slice(0, ab) + zeilen.join('\n') + kopf[0].slice(ab + kopf[1].length) + rumpf;
 }
+
+const TYP = zeileMit('type');
+
+/** `type: slide` im Kopfbereich macht eine Notiz zur Präsentation, wie bei HedgeDoc. */
+export const istPraesentation = (text: string) => wertVon(text, TYP) === 'slide';
+
+export const praesentationSetzen = (text: string, an: boolean) => (an === istPraesentation(text) ? text : zeileSetzen(text, TYP, an ? 'type: slide' : null));
+
+const AUFGABEN = zeileMit('aufgaben');
+
+/** `aufgaben: nein` im Kopfbereich hält eine Notiz aus der Übersicht der offenen Aufgaben heraus. */
+export const ohneAufgaben = (text: string) => /^(?:nein|no|false|aus|off)$/.test(wertVon(text, AUFGABEN) ?? '');
+
+export const aufgabenAusblenden = (text: string, aus: boolean) => (aus === ohneAufgaben(text) ? text : zeileSetzen(text, AUFGABEN, aus ? 'aufgaben: nein' : null));

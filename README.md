@@ -73,6 +73,14 @@ Das Suchfeld über der Liste findet Notizen am Namen und am Inhalt. Mehrere Wör
 
 „Offene Aufgaben“ über der Liste sammelt alle leeren Kästchen (`- [ ] Müller anrufen`) aus allen Notizen auf einer Seite, sobald es welche gibt. Ein Haken dort ist auch in der Notiz gesetzt, ein Klick auf den Text führt zur Stelle in der Notiz. Abgehaktes bleibt durchgestrichen stehen, bis du die Seite verlässt, ein zweiter Klick nimmt den Haken zurück. Auch das geht ohne Netz. Hakst du auf zwei Geräten in derselben Liste ab, werden beide Haken übernommen.
 
+Gehören die Kästchen einer Notiz nicht dorthin, etwa bei einer Packliste, klickst du in der Übersicht neben ihrem Namen auf „Ausblenden“. Zurück geht es ganz unten auf derselben Seite unter „ausgeblendet“. Dahinter steht eine Zeile im Kopfbereich der Notiz, die du auch selbst schreiben kannst:
+
+```yaml
+---
+aufgaben: nein
+---
+```
+
 In „Beides“ rollen beide Seiten gemeinsam, egal auf welcher du scrollst. Die Werkzeugleiste wirkt dort, wo zuletzt geschrieben wurde. In Tabellen, Links, Formeln und Codeblöcken erscheinen unten passende Werkzeuge. Links ins Netz öffnen sich mit Strg+Klick, Links zu anderen Notizen mit einem einfachen Klick. Wer Markdown kennt, tippt es im Kritzeln einfach: `# `, `- `, `[ ] `, `**fett**` und `$x^2$` werden sofort umgesetzt.
 
 Absätze und Überschriften lassen sich linksbündig, zentriert oder rechtsbündig setzen, auch in Folien und PDF. In Tabellen gelten die drei Knöpfe für die ganze Spalte. Markdown selbst kennt keine Ausrichtung, deshalb steht in der Datei die Schreibweise von Pandoc, mit Leerzeile davor:

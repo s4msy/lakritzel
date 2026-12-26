@@ -1,4 +1,5 @@
 import { KASTEN } from './haken.ts';
+import { ohneAufgaben } from './kopfbereich.ts';
 import { md } from './kritzeln/lesen.ts';
 import { type Eintrag, textVon } from './lager.ts';
 import { KOPF } from './markdown.ts';
@@ -19,6 +20,8 @@ export interface Aufgabe {
 export interface Aufgabennotiz {
 	pfad: string;
 	aufgaben: Aufgabe[];
+	/** Steht `aufgaben: nein` im Kopfbereich? */
+	ausgeblendet: boolean;
 }
 
 /** Die meisten Notizen haben keine Kästchen. Nur die übrigen lohnen das Zerlegen. */
@@ -60,7 +63,7 @@ const reihenfolge = new Intl.Collator('de', { numeric: true });
 
 /** Aufgaben aller Notizen. Zerlegt wird nur, was sich geändert hat. */
 export class Aufgabensammlung {
-	#notizen = new Map<string, Aufgabe[]>();
+	#notizen = new Map<string, Aufgabennotiz>();
 
 	setze(alle: Eintrag[]) {
 		this.#notizen.clear();
@@ -70,13 +73,14 @@ export class Aufgabensammlung {
 	/** `undefined`: Die Notiz gibt es nicht mehr. */
 	aendere(pfad: string, e: Eintrag | undefined) {
 		// Was in einer Textvorlage steht, hat niemand zu erledigen.
-		const aufgaben = e && !istVorlage(pfad) ? aufgabenIn(textVon(e)) : [];
-		if (aufgaben.length) this.#notizen.set(pfad, aufgaben);
+		const text = e && !istVorlage(pfad) ? textVon(e) : '';
+		const aufgaben = aufgabenIn(text);
+		if (aufgaben.length) this.#notizen.set(pfad, { pfad, aufgaben, ausgeblendet: ohneAufgaben(text) });
 		else this.#notizen.delete(pfad);
 	}
 
-	/** Notizen mit Aufgaben, auch erledigten, sortiert wie die Notizliste */
+	/** Notizen mit Aufgaben, auch erledigten und ausgeblendeten, sortiert wie die Notizliste */
 	liste(): Aufgabennotiz[] {
-		return [...this.#notizen].map(([pfad, aufgaben]) => ({ pfad, aufgaben })).sort((a, b) => reihenfolge.compare(a.pfad, b.pfad));
+		return [...this.#notizen.values()].sort((a, b) => reihenfolge.compare(a.pfad, b.pfad));
 	}
 }
