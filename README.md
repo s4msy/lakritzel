@@ -145,8 +145,9 @@ Beides liest Lakritzel aus der Git-Historie. Es reicht also so weit zurück wie 
 
 Unter Android steht die installierte App im Teilen-Menü, so wie andere Apps auch. Links, Texte und Fotos landen in einer neuen Notiz oder am Ende einer bestehenden. Lakritzel merkt sich die bestehende Notiz, die du zuletzt gewählt hast, ein Merkzettel ist also gleich wieder eingestellt.
 
-- **Voraussetzung:** Android mit Chrome, Edge oder Samsung Internet, Lakritzel über HTTPS installiert („App installieren“) und einmal geöffnet. iPhones und Firefox können das nicht.
-- **Nach dem Update auf diese Version** erscheint der Eintrag nicht sofort: Chrome erneuert installierte Apps frühestens nach einem Tag, bei geschlossener App, am Ladekabel und im WLAN. Schneller geht es, die App zu entfernen und neu zu installieren. Achte vorher darauf, dass alles übertragen ist.
+- **Voraussetzung:** Android mit Chrome (auf Samsung-Geräten auch Samsung Internet), Lakritzel über HTTPS installiert („App installieren“) und einmal geöffnet. Andere Browser wie Firefox, Edge oder Brave legen meist nur eine Verknüpfung an, die nichts empfängt. iPhones können es gar nicht.
+- **Neu installieren:** Was im Teilen-Menü steht, legt Android beim Installieren fest. War Lakritzel schon vor 0.18.2 installiert, entferne die App vom Handy und installiere sie neu. Achte vorher darauf, dass alles übertragen ist. Ohne Neuinstallation kann es Tage dauern.
+- **Lakritzel fehlt im Teilen-Menü?** Öffne in Chrome `about://webapks`. Steht Lakritzel dort nicht, ist es nur eine Verknüpfung auf dem Startbildschirm. Die kann nichts empfangen: entfernen und im Browsermenü „Installieren“ wählen, nicht „Verknüpfung erstellen“.
 - **Links** stehen mit dem Titel der Seite in der Notiz, eine markierte Textstelle als Zitat darunter.
 - **Fotos** werden auf 2560 Pixel verkleinert und verlieren ihren Aufnahmeort. HEIC kann der Browser nicht lesen.
 - **Ohne Netz** geht alles genauso. Notiz und Fotos liegen auf dem Gerät und gehen hinaus, sobald wieder Netz da ist.

@@ -122,6 +122,9 @@ self.addEventListener('fetch', (e) => {
 	if (request.method !== 'GET') return;
 	if (request.mode === 'navigate') {
 		if (SEITEN.includes(pathname)) e.respondWith(seite(request, pathname));
+	} else if (pathname.endsWith('.webmanifest')) {
+		// Beim Installieren zählt, was der Server jetzt sagt. Sonst entstünde die App nach einem Update aus dem alten Manifest.
+		e.respondWith(fetch(request).catch(async () => (await ausLager(pathname)) ?? Response.error()));
 	} else if (pathname.startsWith('/files/')) {
 		e.respondWith(bild(request));
 	} else if (feste.includes(pathname) || pathname.startsWith('/_app/immutable/') || uebrige.includes(pathname)) {
