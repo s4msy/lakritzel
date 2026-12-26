@@ -2,6 +2,7 @@ import { KASTEN } from './haken.ts';
 import { md } from './kritzeln/lesen.ts';
 import { type Eintrag, textVon } from './lager.ts';
 import { KOPF } from './markdown.ts';
+import { istVorlage } from './textvorlagen.ts';
 
 export interface Aufgabe {
 	/** Zeile in der Datei, ab 0 */
@@ -40,10 +41,13 @@ export function aufgabenIn(text: string): Aufgabe[] {
 		const zeile = t.map[0] + versatz;
 		if (!KASTEN.test(zeilen[zeile])) continue;
 		const inhalt = t.children!.map((k) => (/break$/.test(k.type) ? ' ' : /^(?:kommentar|fussnote)$/.test(k.type) ? '' : k.content));
+		const wortlaut = inhalt.join('').replace(/\s+/g, ' ').trim();
+		// Freie Stelle aus der Vorlage „Protokoll“
+		if (wortlaut === '…') continue;
 		aus.push({
 			zeile,
 			quelle: zeilen[zeile],
-			text: inhalt.join('').replace(/\s+/g, ' ').trim() || '(ohne Text)',
+			text: wortlaut || '(ohne Text)',
 			erledigt: !!kasten.meta?.an,
 			tiefe: punkte.filter(Boolean).length
 		});
@@ -65,7 +69,8 @@ export class Aufgabensammlung {
 
 	/** `undefined`: Die Notiz gibt es nicht mehr. */
 	aendere(pfad: string, e: Eintrag | undefined) {
-		const aufgaben = e ? aufgabenIn(textVon(e)) : [];
+		// Was in einer Textvorlage steht, hat niemand zu erledigen.
+		const aufgaben = e && !istVorlage(pfad) ? aufgabenIn(textVon(e)) : [];
 		if (aufgaben.length) this.#notizen.set(pfad, aufgaben);
 		else this.#notizen.delete(pfad);
 	}

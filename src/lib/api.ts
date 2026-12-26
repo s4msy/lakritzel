@@ -4,7 +4,7 @@ import type {
 import { alsUrl } from './pfade.ts';
 import type { Folie } from './folien.ts';
 import type {
-	Altfassung, Bescheid, ExportStatus, Fassung, Freigabe, Gastnotiz, GastSync, GastSyncErgebnis, Recht, Serverstand, SpeicherErgebnis, Vorlage, Vorschlag
+	Absender, Adressbuch, Adresse, Altfassung, Bescheid, ExportStatus, Fassung, Freigabe, Gastnotiz, GastSync, GastSyncErgebnis, Recht, Serverstand, SpeicherErgebnis, Vorlage, Vorschlag
 } from './typen.ts';
 
 export class ApiFehler extends Error {
@@ -101,6 +101,11 @@ export const api = {
 	exportStatus: (pfad: string) => ruf<ExportStatus>(`/api/export/${alsUrl(pfad)}`),
 	exportUrl: (pfad: string, format: 'pdf' | 'tex') => `/api/export/${alsUrl(pfad)}?format=${format}`,
 	exportBauen: (pfad: string, format: 'pdf' | 'tex') => ruf<void>(`/api/export/${alsUrl(pfad)}?format=${format}`, 'GET', undefined, { datei: true }),
+	adressbuch: () => ruf<Adressbuch>('/api/addresses', 'GET', undefined, { frist: 8_000 }),
+	absenderSpeichern: (a: Absender) => ruf<Adressbuch>('/api/addresses', 'PUT', a),
+	adresseNeu: (a: Omit<Adresse, 'id'>) => ruf<Adressbuch>('/api/addresses', 'POST', a),
+	adresseAendern: ({ id, ...a }: Adresse) => ruf<Adressbuch>(`/api/addresses/${id}`, 'PUT', a),
+	adresseLoeschen: (id: string) => ruf<Adressbuch>(`/api/addresses/${id}`, 'DELETE'),
 	freigaben: (pfad: string) => ruf<Freigabe[]>(`/api/shares?note=${encodeURIComponent(pfad)}`),
 	freigeben: (pfad: string, recht: Recht, tage: number | null) => ruf<Freigabe[]>('/api/shares', 'POST', { pfad, recht, tage }),
 	freigabeBeenden: (id: string) => ruf<object>(`/api/shares/${id}`, 'DELETE'),

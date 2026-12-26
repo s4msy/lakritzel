@@ -9,6 +9,7 @@
 	import Aufgaben from '#lib/components/Aufgaben.svelte';
 	import Farbschalter from '#lib/components/Farbschalter.svelte';
 	import Fundliste from '#lib/components/Fundliste.svelte';
+	import Neu from '#lib/components/Neu.svelte';
 	import Laufname from '#lib/components/Laufname.svelte';
 	import Schreibflaeche from '#lib/components/Schreibflaeche.svelte';
 	import Symbol, { type Symbolname } from '#lib/components/Symbol.svelte';
@@ -16,16 +17,18 @@
 	import Vorlagen from '#lib/components/Vorlagen.svelte';
 	import Vorschlag from '#lib/components/Vorschlag.svelte';
 	import Zeitmaschine from '#lib/components/Zeitmaschine.svelte';
+	import { buch } from '#lib/buch.svelte.ts';
 	import { ABLEGEN, ANSICHTEN, BILDLAGER, SCHMAL, type Ansicht } from '#lib/constants.ts';
 	import { Eingang } from '#lib/eingang.ts';
 	import { abhaken } from '#lib/haken.ts';
 	import { istPraesentation, praesentationSetzen } from '#lib/kopfbereich.ts';
-	import { Lager, type Nachricht, textVon } from '#lib/lager.ts';
+	import { type Eintrag, Lager, type Nachricht, textVon } from '#lib/lager.ts';
 	import { pruefeNotizPfad } from '#lib/pfade.ts';
 	import { spaeterSenden } from '#lib/spaeter.ts';
 	import { type Fund, type Fundnotiz, imNamen, kopfzeilen, muster, type Stelle, Suche, suchwoerter } from '#lib/suche.ts';
 	import { MINUTE, takte } from '#lib/takt.ts';
 	import type { Bescheid, ExportStatus, Fassung, Serverstand } from '#lib/typen.ts';
+	import { Verweisnetz } from '#lib/verknuepfung.ts';
 	import { zeitpunkt } from '#lib/zeit.ts';
 
 	/** So lange nach dem letzten Tastendruck geht der Text zum Server. Auf dem Gerät liegt er sofort. */
@@ -84,7 +87,8 @@
 	let mehr = $state<HTMLElement>();
 	let listenfeld: HTMLElement;
 	let dialog: HTMLDialogElement;
-	let dialogArt = $state<'neu' | 'umbenennen' | 'loeschen'>('neu');
+	let neudialog = $state<Neu>();
+	let dialogArt = $state<'umbenennen' | 'loeschen'>('umbenennen');
 	/** Notiz, die umbenannt oder gelöscht wird. Sie muss nicht die geöffnete sein. */
 	let dialogPfad = $state('');
 	let dialogName = $state('');
@@ -212,6 +216,7 @@
 
 	async function beiNachricht(n: Nachricht) {
 		offene = await lager.offene();
+		void verweiseLesen(n.art === 'umgezogen' ? [n.von, n.nach] : n.pfade);
 		if (n.art === 'umgezogen') {
 			if (n.von !== pfad) return;
 			hinweis = `„${name(n.von)}“ wurde anderswo geändert. Dein Text liegt jetzt in „${name(n.nach)}“, die andere Fassung ist unverändert.`;
@@ -393,6 +398,7 @@
 	async function ersteAnzeige() {
 		const [alle, namen] = await Promise.all([lager.alle(), lager.liste()]);
 		sammlung.setze(alle);
+		verweiseMerken(alle.map((e) => [e.pfad, e]));
 		aufgaben = sammlung.liste();
 		liste = namen;
 	}
@@ -423,6 +429,23 @@
 		} finally {
 			dauerhaft = lager.dauerhaft;
 		}
+	}
+
+	/* ---------- Links zwischen Notizen ---------- */
+
+	const netz = new Verweisnetz();
+	/** Zählt mit, wenn sich an den Links etwas geändert hat. */
+	let netzstand = $state(0);
+	const erwaehntIn = (p: string | null) => (void netzstand, p === null ? [] : netz.erwaehnungen(p));
+	const erwaehnt = $derived(erwaehntIn(pfad));
+
+	function verweiseMerken(alle: [pfad: string, e: Eintrag | undefined][]) {
+		if (alle.filter(([p, e]) => netz.merke(p, e ? textVon(e) : null)).length) netzstand++;
+	}
+
+	async function verweiseLesen(pfade: string[]) {
+		await ersterBlick;
+		verweiseMerken(await Promise.all(pfade.map(async (p): Promise<[string, Eintrag | undefined]> => [p, await lager.lesen(p)])));
 	}
 
 	/* ---------- Stand des Servers ---------- */
@@ -628,12 +651,13 @@
 
 	/* ---------- Anlegen, umbenennen, löschen ---------- */
 
-	function dialogOeffnen(art: typeof dialogArt, ziel = '') {
+	const neueNotiz = () => neudialog?.oeffnen(pfad?.includes('/') ? pfad.slice(0, pfad.lastIndexOf('/') + 1) : '');
+
+	function dialogOeffnen(art: typeof dialogArt, ziel: string) {
 		dialogArt = art;
 		dialogPfad = ziel;
 		dialogFehler = null;
-		const ordner = pfad?.includes('/') ? pfad.slice(0, pfad.lastIndexOf('/') + 1) : '';
-		dialogName = art === 'neu' ? ordner : ziel.replace(/\.md$/i, '');
+		dialogName = ziel.replace(/\.md$/i, '');
 		dialog.showModal();
 	}
 
@@ -644,8 +668,7 @@
 			if (dialogArt === 'loeschen') await loeschen(dialogPfad);
 			else {
 				const ziel = pruefeNotizPfad(`${dialogName.trim().replace(/\.md$/i, '')}.md`);
-				if (dialogArt === 'neu') await anlegen(ziel);
-				else if (ziel !== dialogPfad) await umbenennen(dialogPfad, ziel);
+				if (ziel !== dialogPfad) await umbenennen(dialogPfad, ziel);
 			}
 			dialog.close();
 		} catch (e) {
@@ -653,8 +676,7 @@
 		}
 	}
 
-	async function anlegen(ziel: string) {
-		const inhalt = `# ${name(ziel)}\n\n`;
+	async function anlegen(ziel: string, inhalt: string) {
 		if (await lager.lesen(ziel)) throw new Error('Diese Notiz gibt es schon');
 		let versucht: string | null = null;
 		if (!offline) {
@@ -705,7 +727,8 @@
 		await lager.entfernen(alt);
 		liste = await lager.liste();
 		if (offen) await goto(adresse(r.pfad), { replace: true });
-		sync = await api.status();
+		// Links in anderen Notizen hat der Server angepasst.
+		await serverNeuLesen();
 	}
 
 	async function loeschen(alt: string) {
@@ -735,6 +758,7 @@
 		await eingang.leeren().catch(() => {});
 		for (const k of ['ablegen', 'ablegen-art']) localStorage.removeItem(k);
 		localStorage.removeItem('zugeklappt');
+		buch.vergessen();
 		await globalThis.caches?.delete(BILDLAGER);
 		formular.submit();
 	}
@@ -790,7 +814,7 @@
 	<nav aria-label="Notizen">
 		<div class="navkopf">
 			<input type="search" placeholder="Notizen durchsuchen" aria-label="Notizen durchsuchen" bind:value={filter} />
-			<button class="haupt" onclick={() => dialogOeffnen('neu')}>Neu</button>
+			<button class="haupt" onclick={neueNotiz}>Neu</button>
 		</div>
 		{#if aufgabenzahl || aufgabenseite}
 			<a class="aufgaben" href={AUFGABEN} aria-current={aufgabenseite ? 'page' : undefined} onclick={() => (leiste = false)}><Symbol name="aufgaben" />Offene Aufgaben<span>{aufgabenzahl}</span></a>
@@ -897,18 +921,22 @@
 
 		{#if pfad}
 			<Schreibflaeche bind:this={flaeche} {pfad} {dunkel} {ansicht} notizen={liste} {praesentation} beiPraesentation={praesentationWechseln} beiVorlage={offline ? undefined : () => vorlagen?.oeffnen(text)} {beiAenderung} beiSpeichern={abgleichen} />
+			{#if erwaehnt.length}
+				<p class="erwaehnt">Erwähnt in: {#each erwaehnt as p, i (p)}{i ? ', ' : ''}<a href={adresse(p)} title={p.replace(/\.md$/i, '')}>{name(p)}</a>{/each}</p>
+			{/if}
 		{:else if aufgabenseite}
 			<Aufgaben notizen={aufgaben} stelle={aufgabenstelle} {adresse} beiHaken={aufgabeHaken} beiSprung={(p, a, e) => zurZeile(p, a.zeile, [a.text], e)} />
 		{:else}
 			<div class="start">
 				<h1>Lakritzel</h1>
 				<p>Wähle links eine Notiz oder leg eine neue an.</p>
-				<button class="haupt" onclick={() => dialogOeffnen('neu')}>Neue Notiz</button>
+				<button class="haupt" onclick={neueNotiz}>Neue Notiz</button>
 			</div>
 		{/if}
 	</main>
 </div>
 
+<Neu bind:this={neudialog} {lager} {offline} beiAnlegen={anlegen} />
 <Vorlagen bind:this={vorlagen} beiUebernahme={textUebernehmen} />
 <Teilen bind:this={teilen} beiAenderung={serverNeuLesen} beiVorschlag={(id, nr) => vorschlag?.oeffnen(id, nr)} />
 <Vorschlag bind:this={vorschlag} {dunkel} vorher={speichern} beiEntscheidung={entschieden} />
@@ -917,10 +945,12 @@
 <dialog bind:this={dialog} aria-labelledby="dialogtitel">
 	<form onsubmit={dialogAusfuehren}>
 		<h2 id="dialogtitel">
-			{dialogArt === 'neu' ? 'Neue Notiz' : dialogArt === 'umbenennen' ? 'Notiz umbenennen' : 'Notiz löschen?'}
+			{dialogArt === 'umbenennen' ? 'Notiz umbenennen' : 'Notiz löschen?'}
 		</h2>
 		{#if dialogArt === 'loeschen'}
 			<p>„{dialogPfad.replace(/\.md$/i, '')}“ verschwindet aus der Liste. Bilder, die nur hier vorkommen, werden mitgelöscht. {#if sync?.geteilt[dialogPfad] !== undefined}Freigabelinks enden damit. {/if}Aus dem Papierkorb unten in der Liste holst du alles wieder zurück.</p>
+			{const verweisen = $derived(erwaehntIn(dialogPfad))}
+			{#if verweisen.length}<p>Links hierher stehen noch in: {verweisen.map(name).join(', ')}.</p>{/if}
 		{:else}
 			<label for="dialogname">Name, mit / für Ordner</label>
 			<input id="dialogname" bind:value={dialogName} placeholder="Ordner/Name" required autocomplete="off" />
@@ -928,7 +958,7 @@
 		{#if dialogFehler}<p class="fehler" role="alert">{dialogFehler}</p>{/if}
 		<div class="knoepfe">
 			<button type="button" onclick={() => dialog.close()}>Abbrechen</button>
-			<button class="haupt">{dialogArt === 'neu' ? 'Anlegen' : dialogArt === 'umbenennen' ? 'Umbenennen' : 'Löschen'}</button>
+			<button class="haupt">{dialogArt === 'umbenennen' ? 'Umbenennen' : 'Löschen'}</button>
 		</div>
 	</form>
 </dialog>
@@ -1245,6 +1275,19 @@
 	.meldung a {
 		color: var(--color-link);
 	}
+	.erwaehnt {
+		flex: none;
+		max-height: 5rem;
+		margin: 0;
+		padding: var(--space-2) var(--space-3);
+		overflow: auto;
+		border-top: 1px solid var(--color-border);
+		color: var(--color-muted);
+		overflow-wrap: anywhere;
+	}
+	.erwaehnt a {
+		color: var(--color-link);
+	}
 	.start {
 		margin: auto;
 		padding: var(--space-4);
@@ -1398,7 +1441,8 @@
 	}
 	/* So niedrig ist es nur mit offener Bildschirmtastatur. Der Platz gehört dann dem Text. */
 	@media (max-width: 960px) and (max-height: 260px) and (pointer: coarse) {
-		header {
+		header,
+		.erwaehnt {
 			display: none;
 		}
 	}

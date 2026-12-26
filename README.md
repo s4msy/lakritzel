@@ -44,7 +44,7 @@ Das alte Volume bleibt als Sicherung liegen, bis du es mit `docker volume rm` l�
 - **Nachfragen beim Server:** alle 8 Sekunden, solange sich etwas tut, sonst jede Minute. Beim Zurückkehren in den Tab sofort.
 - **Diagramme:** Mermaid kommt als Vektorgrafik ins PDF, gezeichnet mit derselben Mermaid-Version wie im Editor. Enthält ein Diagramm einen Fehler, steht sein Quelltext im PDF und eine Meldung sagt, warum. „TeX“ liefert bei Notizen mit Diagrammen ein ZIP.
 - **Satzdienst:** Pandoc, LaTeX und ein Chromium für Diagramme laufen im eigenen Container `lakritzel-satz`, ohne Netz, ohne `.env` und ohne Zugriff auf die Notizen. Er bekommt nur die Notiz und die Dateien, die sie einbindet: Bilder (PNG, JPG, PDF), `.tex`, `.sty`, `.cls`, `.bib`, `.csv`, `.lua` und Schriften, jeweils aus dem Repo.
-- **Daten:** Volume `lakritzel_daten`, darin `notizen/` (Git-Arbeitskopie), `freigaben/` (Links und Vorschläge von Gästen), `anmeldung/` (Passkeys und zweiter Faktor, nicht weitergeben) und `export/` (jederzeit neu erzeugbar).
+- **Daten:** Volume `lakritzel_daten`, darin `notizen/` (Git-Arbeitskopie), `freigaben/` (Links und Vorschläge von Gästen), `anmeldung/` (Passkeys und zweiter Faktor, nicht weitergeben), `adressbuch/` (Empfänger und dein Absender) und `export/` (jederzeit neu erzeugbar).
 
 Eine einzelne `# Überschrift` ganz oben wird zum Dokumenttitel. Alles Weitere regelt der Kopfbereich der Notiz, zum Beispiel:
 
@@ -73,7 +73,7 @@ Das Suchfeld über der Liste findet Notizen am Namen und am Inhalt. Mehrere Wör
 
 „Offene Aufgaben“ über der Liste sammelt alle leeren Kästchen (`- [ ] Müller anrufen`) aus allen Notizen auf einer Seite, sobald es welche gibt. Ein Haken dort ist auch in der Notiz gesetzt, ein Klick auf den Text führt zur Stelle in der Notiz. Abgehaktes bleibt durchgestrichen stehen, bis du die Seite verlässt, ein zweiter Klick nimmt den Haken zurück. Auch das geht ohne Netz. Hakst du auf zwei Geräten in derselben Liste ab, werden beide Haken übernommen.
 
-In „Beides“ rollen beide Seiten gemeinsam, egal auf welcher du scrollst. Die Werkzeugleiste wirkt dort, wo zuletzt geschrieben wurde. In Tabellen, Links, Formeln und Codeblöcken erscheinen unten passende Werkzeuge. Links öffnen sich mit Strg+Klick. Wer Markdown kennt, tippt es im Kritzeln einfach: `# `, `- `, `[ ] `, `**fett**` und `$x^2$` werden sofort umgesetzt.
+In „Beides“ rollen beide Seiten gemeinsam, egal auf welcher du scrollst. Die Werkzeugleiste wirkt dort, wo zuletzt geschrieben wurde. In Tabellen, Links, Formeln und Codeblöcken erscheinen unten passende Werkzeuge. Links ins Netz öffnen sich mit Strg+Klick, Links zu anderen Notizen mit einem einfachen Klick. Wer Markdown kennt, tippt es im Kritzeln einfach: `# `, `- `, `[ ] `, `**fett**` und `$x^2$` werden sofort umgesetzt.
 
 Absätze und Überschriften lassen sich linksbündig, zentriert oder rechtsbündig setzen, auch in Folien und PDF. In Tabellen gelten die drei Knöpfe für die ganze Spalte. Markdown selbst kennt keine Ausrichtung, deshalb steht in der Datei die Schreibweise von Pandoc, mit Leerzeile davor:
 
@@ -94,6 +94,34 @@ Ränder, Schriftgröße und Zeilenabstand sind den mitgelieferten Vorlagen nachg
 Titel, Autor und Datum trägst du über „Titel und Autor“ in der Werkzeugleiste ein. Sie stehen im Kopfbereich, die PDF-Vorlagen benutzen dieselben Angaben.
 
 Die Datei bleibt, wie sie ist: Nur bearbeitete Blöcke (Absatz, Liste, Tabelle) werden neu geschrieben, alles andere behält seinen Wortlaut. Was Kritzeln nicht darstellen kann, etwa LaTeX-Umgebungen, bleibt als Quelltext-Block erhalten.
+
+## Notizen verknüpfen
+
+Tippe `[[` und wähle eine Notiz aus, mit den Pfeiltasten und Eingabe, mit der Maus oder mit dem Finger. Weitere Buchstaben grenzen die Liste ein, Escape schließt sie. Dasselbe geht über den Link-Knopf. Unter der verlinkten Notiz steht dann „Erwähnt in: …“.
+
+- **In der Datei** steht ein gewöhnlicher Markdown-Link, etwa `[Angebot Müller](<Büro/Angebot Müller.md>)`. Er funktioniert auch in Forgejo und anderen Programmen.
+- **Link bearbeiten:** Ein Klick öffnet die Notiz. Zum Ändern setzt du die Schreibmarke direkt hinter den Link, dann erscheinen unten „Ändern“ und „Link entfernen“.
+- **Umbenennen und verschieben** in Lakritzel passt die Links in allen Notizen an. Stand als Text der alte Name da, wird auch er ersetzt. Wird eine Datei direkt in Git umbenannt, bleiben die Links, wie sie sind. In früheren Fassungen stehen noch die alten Namen.
+- **Löschen** nennt vorher die Notizen, in denen noch Links hierher stehen.
+- **Im PDF** bleibt nur der Text des Links, weil das Ziel dort nicht erreichbar ist. Gäste können Links zu anderen Notizen nicht öffnen.
+
+## Textvorlagen und Adressbuch
+
+„Neu“ fragt nach einer Vorlage für den Inhalt. **Brief** beginnt als DIN-Brief mit deinem Absender, dem heutigen Datum und dem Empfänger, der Name der Notiz wird zum Betreff. **Protokoll** bringt Datum, Uhrzeit und Gliederung mit.
+
+**Eigene Vorlagen** sind gewöhnliche Notizen im Ordner `Textvorlagen`. Ihre Kästchen zählen nicht zu den offenen Aufgaben. Um eine mitgelieferte anzupassen, leg mit „Neu“ und der Vorlage „Protokoll“ die Notiz `Textvorlagen/Protokoll` an und ändere sie: Sie ersetzt dann die mitgelieferte. Diese Platzhalter füllt Lakritzel beim Anlegen aus, auch unter „Titel und Autor“:
+
+| Platzhalter | Wird zu |
+|---|---|
+| `{{titel}}` | Name der neuen Notiz |
+| `{{datum}}`, `{{uhrzeit}}` | 26. Dezember 2026, 14:30 |
+| `{{name}}`, `{{ort}}` | Angaben aus deinem Absender |
+
+**Adressbuch:** Den Empfänger wählst du beim neuen Brief oder später unter „Vorlage“ aus. Gibst du dort eine neue Anschrift ein, fragt Lakritzel, ob sie ins Adressbuch soll, ebenso bei deinem Absender. Der Knopf „Adressbuch“ daneben öffnet alle Einträge zum Ändern und Löschen.
+
+- Das Adressbuch liegt im Volume unter `adressbuch/`, nicht im Notiz-Repo. Gelöschte Adressen sind dort also wirklich weg. In fertigen Briefen bleiben sie stehen.
+- Gäste sehen das Adressbuch nie, in einem geteilten Brief aber dessen Absender und Empfänger.
+- Ohne Netz lässt sich daraus auswählen, ändern erst wieder mit Netz. „Abmelden“ entfernt es vom Gerät.
 
 ## Frühere Fassungen und Papierkorb
 

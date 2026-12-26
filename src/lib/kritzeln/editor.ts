@@ -14,6 +14,7 @@ import { adresse, ansichten, type Umstand } from './ansichten.ts';
 import { befehl, linieHinaus, weiterAusgerichtet, zelleDarunter } from './befehle.ts';
 import { fundstellen } from './fundstellen.ts';
 import { lesen } from './lesen.ts';
+import { notizwahl } from './notizwahl.ts';
 import { schema } from './schema.ts';
 import { schreiben, Vorlage } from './schreiben.ts';
 import { vergleicher } from './vergleich.ts';
@@ -167,6 +168,8 @@ export interface Rueckrufe {
 	beiOeffnen: (ziel: { url: string; notiz: boolean }) => void;
 	beiFokus: () => void;
 	beiBildern: (bilder: File[]) => void;
+	/** Notizen zur Auswahl hinter `[[`, `null`: keine Auswahl */
+	vorschlaege: (eingabe: string) => string[] | null;
 }
 
 export class Kritzelblatt {
@@ -183,7 +186,7 @@ export class Kritzelblatt {
 	constructor(halter: HTMLElement, u: Omit<Umstand, 'neuZeichnen'>, r: Rueckrufe, nurLesen = false) {
 		this.#umstand = { ...u, neuZeichnen: new Set() };
 		this.#plugins = [
-			kuerzel, tasten(r.beiSpeichern, r.beiVerweis), keymap(baseKeymap), tableEditing(), history(), dropCursor({ class: 'einfuegemarke' }), gapCursor(), verzierung, schluss, this.#vergleicher.plugin, this.#fundstellen.plugin
+			notizwahl({ pfad: u.pfad, vorschlaege: r.vorschlaege }), kuerzel, tasten(r.beiSpeichern, r.beiVerweis), keymap(baseKeymap), tableEditing(), history(), dropCursor({ class: 'einfuegemarke' }), gapCursor(), verzierung, schluss, this.#vergleicher.plugin, this.#fundstellen.plugin
 		];
 		const { doc, herkunft } = lesen('');
 		this.#vorlage = new Vorlage(herkunft, doc);
@@ -202,11 +205,21 @@ export class Kritzelblatt {
 				}
 				r.beiLage(this.view.state);
 			},
-			handleDOMEvents: { focus: () => (r.beiFokus(), false) },
-			handleClick: (view, pos, e) => {
-				const link = (nurLesen || e.ctrlKey || e.metaKey) && view.state.doc.resolve(pos).marks().find((m) => m.type === marks.verweis);
-				if (!link) return false;
-				r.beiOeffnen(adresse(u.pfad(), link.attrs.ziel, u.dateien()));
+			handleDOMEvents: {
+				focus: () => (r.beiFokus(), false),
+				// Sonst folgt SvelteKit dem Weg aus der Datei, den es als Seite nicht gibt. Links öffnet handleClick.
+				click: (_, e) => {
+					if (e.target instanceof Element && e.target.closest('a')) e.preventDefault();
+					return false;
+				}
+			},
+			handleClick: (_, __, e) => {
+				const ziel = e.target instanceof Element && e.button === 0 && !e.shiftKey ? e.target.closest('a')?.getAttribute('href') : null;
+				if (!ziel) return false;
+				const wohin = adresse(u.pfad(), ziel, u.dateien());
+				// Zwischen Notizen genügt ein Klick. Andere Links öffnen sich beim Schreiben nur mit Strg.
+				if (!wohin.notiz && !nurLesen && !e.ctrlKey && !e.metaKey) return false;
+				r.beiOeffnen(wohin);
 				return true;
 			},
 			handleDoubleClickOn: (_, __, node, ___, ____, direkt) => {

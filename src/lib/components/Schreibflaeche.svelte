@@ -6,6 +6,7 @@
 	import { adresse } from '#lib/kritzeln/ansichten.ts';
 	import type { Fund } from '#lib/suche.ts';
 	import type { Vergleich } from '#lib/vergleich.ts';
+	import { notizZiel, ohneEndung } from '#lib/verknuepfung.ts';
 	import { Zoom } from '#lib/zoom.svelte.ts';
 	import type { Auftrag, Lage, Tabellenbefehl } from '#lib/kritzeln/befehle.ts';
 	import { verweisZu, type Dialogart } from '#lib/kritzeln/dialog.ts';
@@ -242,6 +243,8 @@
 		<section class="links" aria-label="Markdown" {@attach bedient('text')}>
 			<Editor
 				bind:this={editor}
+				{pfad}
+				{notizen}
 				{vergleich}
 				beiAenderung={ausText}
 				{beiSpeichern}
@@ -253,6 +256,7 @@
 		<section class="rechts" aria-label="Kritzeln" {@attach bedient('kritzeln')}>
 			<Kritzeln
 				bind:this={kritzeln}
+				{notizen}
 				{dateien}
 				{zoom}
 				{beiVorlage}
@@ -297,7 +301,8 @@
 	{#if aktiv !== 'text' && lage && (lage.tabelle || lage.verweis || lage.quelle || lage.bild || lage.sprache !== null)}
 		<div class="kontext" role="toolbar" aria-label="Werkzeuge zur Auswahl">
 			{#if lage.verweis}
-				<span class="ziel" title={lage.verweis.ziel}>{lage.verweis.ziel}</span>
+				{const notiz = $derived(notizZiel(pfad, lage.verweis.ziel))}
+				<span class="ziel" title={lage.verweis.ziel}>{notiz ? ohneEndung(notiz) : lage.verweis.ziel}</span>
 				<button type="button" onclick={() => oeffne(adresse(pfad, lage!.verweis!.ziel, dateien))}>Öffnen</button>
 				<button type="button" onclick={() => dialog('verweis')}>Ändern</button>
 				<button type="button" onclick={() => auftrag({ art: 'verweisWeg' })}>Link entfernen</button>

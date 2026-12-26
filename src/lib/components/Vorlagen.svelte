@@ -1,7 +1,12 @@
 <script lang="ts">
+	import { absenderMerken, empfaengerMerken } from '#lib/adressen.ts';
 	import { api } from '#lib/api.ts';
+	import { buch } from '#lib/buch.svelte.ts';
 	import { feldwerte, kopfSetzen, vorlageVon, type Feldwert } from '#lib/kopfbereich.ts';
-	import type { Vorlage } from '#lib/typen.ts';
+	import type { Adresse, Vorlage } from '#lib/typen.ts';
+	import Adressbuch from './Adressbuch.svelte';
+	import Adressfrage from './Adressfrage.svelte';
+	import Adresswahl from './Adresswahl.svelte';
 
 	let { beiUebernahme }: { beiUebernahme: (text: string) => void } = $props();
 
@@ -18,6 +23,11 @@
 	let fehler = $state<string | null>(null);
 	let meldung = $state<string | null>(null);
 
+	let adressbuch: Adressbuch;
+	let frage: Adressfrage;
+	/** Eintrag im Adressbuch, aus dem der Empfänger stammt */
+	let herkunft: string | null = null;
+
 	const vorlage = $derived(liste.find((v) => v.id === gewaehlt));
 
 	/** Öffnet die Auswahl für den aktuellen Text der Notiz. */
@@ -25,9 +35,10 @@
 		text = notiztext;
 		fehler = meldung = fehlt = null;
 		werte = {};
+		herkunft = null;
 		dialog.showModal();
 		try {
-			liste = await api.vorlagen();
+			[liste] = await Promise.all([api.vorlagen(), buch.laden()]);
 		} catch (e) {
 			fehler = (e as Error).message;
 			return;
@@ -43,13 +54,46 @@
 		kaputt = neu === null;
 		// Schon Eingetipptes bleibt, wenn die andere Vorlage dasselbe Feld kennt.
 		werte = { ...neu, ...Object.fromEntries(Object.entries(werte).filter(([k, v]) => v !== '' && v !== false && neu && k in neu)) };
+		if (id !== vorlageVon(text)) absenderEinsetzen();
+	}
+
+	const kennt = (name: string) => !!vorlage?.felder.some((f) => f.name === name);
+	const wert = (name: string) => String(werte[name] ?? '');
+
+	/** Wird die Notiz gerade erst zum Brief, steht der eigene Absender schon da. */
+	function absenderEinsetzen() {
+		const a = buch.daten.absender;
+		if (!a || !kennt('absender') || wert('absender') || wert('absenderadresse')) return;
+		const angaben = { absender: a.name, absenderadresse: a.anschrift, telefon: a.telefon, email: a.email, ort: a.ort, gruss: a.gruss };
+		for (const [k, v] of Object.entries(angaben)) if (v && kennt(k)) werte[k] = v;
+	}
+
+	function empfaengerWaehlen(a: Adresse) {
+		werte.empfaenger = a.anschrift;
+		herkunft = a.id;
+		const feld = vorlage?.felder.find((f) => f.name === 'anrede');
+		if (feld) werte.anrede = a.anrede || (feld.vorgabe ?? '');
+	}
+
+	/** Nur was in diesem Formular neu eingegeben wurde, ist eine Frage wert. */
+	function zuMerken() {
+		const vorher = feldwerte(text, vorlage!.felder) ?? {};
+		const neu = (...namen: string[]) => namen.some((n) => kennt(n) && wert(n).trim() !== String(vorher[n] ?? '').trim());
+		return [
+			...(neu('empfaenger') ? empfaengerMerken(buch.daten, wert('empfaenger'), wert('anrede'), herkunft) : []),
+			...(neu('absender', 'absenderadresse', 'telefon', 'email')
+				? absenderMerken(buch.daten, { name: wert('absender'), anschrift: wert('absenderadresse'), telefon: wert('telefon'), email: wert('email'), ort: wert('ort') })
+				: [])
+		];
 	}
 
 	function uebernehmen(e: SubmitEvent) {
 		e.preventDefault();
 		if (!vorlage || kaputt) return;
+		const merken = zuMerken();
 		beiUebernahme(kopfSetzen(text, vorlage.id, vorlage.felder, $state.snapshot(werte)));
 		dialog.close();
+		frage.fragen(merken);
 	}
 
 	async function installiere(was: string, lauf: () => Promise<{ id: string }>) {
@@ -136,6 +180,7 @@
 						<div class={['feld', { breit: f.art === 'zeilen' }]}>
 							<label for="feld-{f.name}">{f.titel}</label>
 							{#if f.art === 'zeilen'}
+								{#if f.name === 'empfaenger'}<Adresswahl anschrift={wert('empfaenger')} beiWahl={empfaengerWaehlen} beiBuch={() => adressbuch.oeffnen()} />{/if}
 								<textarea id="feld-{f.name}" rows="3" value={String(werte[f.name] ?? '')} oninput={(e) => (werte[f.name] = e.currentTarget.value)}></textarea>
 							{:else if f.art === 'auswahl'}
 								<select id="feld-{f.name}" value={String(werte[f.name] ?? '')} onchange={(e) => (werte[f.name] = e.currentTarget.value)}>
@@ -172,6 +217,8 @@
 		<button class="haupt" form="vorlagenform" disabled={!vorlage || kaputt}>Übernehmen</button>
 	</div>
 </dialog>
+<Adressbuch bind:this={adressbuch} />
+<Adressfrage bind:this={frage} />
 
 <style>
 	dialog {

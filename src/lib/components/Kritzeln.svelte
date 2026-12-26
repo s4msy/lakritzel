@@ -7,12 +7,14 @@
 	import { A4, papierVon, seiten } from '#lib/papier.ts';
 	import type { Fund } from '#lib/suche.ts';
 	import type { Vergleich } from '#lib/vergleich.ts';
+	import { vorschlaege } from '#lib/verknuepfung.ts';
 	import type { Zoom } from '#lib/zoom.svelte.ts';
 
 	let {
 		pfad,
 		dunkel,
 		dateien = '/files/',
+		notizen = [],
 		nurLesen = false,
 		vergleich = null,
 		zoom = null,
@@ -31,6 +33,8 @@
 		pfad: string;
 		dunkel: boolean;
 		dateien?: string;
+		/** Zur Auswahl beim Tippen von `[[` */
+		notizen?: string[];
 		nurLesen?: boolean;
 		vergleich?: Vergleich | null;
 		/** Fehlt, wenn der Text ohne Blatt fließen soll. */
@@ -79,7 +83,8 @@
 				beiBearbeiten: () => beiBearbeiten?.(),
 				beiOeffnen: (z) => beiOeffnen?.(z),
 				beiFokus: () => beiFokus?.(),
-				beiBildern: (b) => beiBildern?.(b)
+				beiBildern: (b) => beiBildern?.(b),
+				vorschlaege: (eingabe) => (nurLesen || !notizen.length ? null : vorschlaege(notizen, pfad, eingabe))
 			},
 			nurLesen
 		);
@@ -282,6 +287,49 @@
 	}
 	.halter :global(.blatt a) {
 		color: var(--color-link);
+	}
+	.halter :global(.blatt a[href$='.md' i]:not([href*=':'])) {
+		cursor: pointer;
+	}
+	.halter :global(.notizwahl) {
+		position: fixed;
+		inset: auto;
+		width: max-content;
+		min-width: 14rem;
+		max-width: min(26rem, calc(100vw - 16px));
+		max-height: 17rem;
+		margin: 0;
+		padding: var(--space-1);
+		overflow-y: auto;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-bg);
+		color: var(--color-text);
+		box-shadow: 0 6px 20px rgb(30 20 10 / 0.25);
+		font-size: 1rem;
+		line-height: 1.35;
+		cursor: default;
+	}
+	.halter :global(.notizwahl > *) {
+		display: block;
+		padding: var(--space-2) var(--space-3);
+		border-radius: 4px;
+		overflow-wrap: anywhere;
+	}
+	.halter :global(.notizwahl [role='option']) {
+		cursor: pointer;
+	}
+	.halter :global(.notizwahl [role='option']:is(:hover, [aria-selected='true'])) {
+		background: var(--color-surface);
+	}
+	.halter :global(.notizwahl [aria-selected='true'] .name) {
+		color: var(--color-primary);
+		font-weight: 700;
+	}
+	.halter :global(.notizwahl .ordner) {
+		display: block;
+		color: var(--color-muted);
+		font-size: 0.875rem;
 	}
 	.halter :global(.blatt img),
 	.halter :global(.blatt .mermaid-quelle svg) {

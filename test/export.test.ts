@@ -167,3 +167,9 @@ test('Ohne Satzdienst kommt eine klare Meldung und später klappt es wieder', as
 	await expect(ohne.holen('aus.md', 'pdf')).rejects.toThrow('LaTeX-Dienst läuft nicht');
 	expect((await ohne.status('aus.md')).zustand).toBe('fehlt');
 });
+
+test('Links zu anderen Notizen stehen im PDF als Text, andere bleiben Links', async () => {
+	await ablage.speichern('verweise.md', 'Siehe [Angebot Müller](<Büro/Angebot Müller.md>), [Teil](b.md#x) und [Web](https://example.org/readme.md).\n', null);
+	const tex = readFileSync(await exporter.holen('verweise.md', 'tex'), 'utf8');
+	expect(tex).toMatch(/Siehe Angebot Müller, Teil und\s+\\href\{https:\/\/example\.org\/readme\.md\}\{Web\}/);
+});

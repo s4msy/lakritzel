@@ -1,4 +1,4 @@
-import { Document, isMap, parseDocument, YAMLMap } from 'yaml';
+import { Document, isMap, parseDocument, visit, YAMLMap } from 'yaml';
 import { KOPF } from './markdown.ts';
 import type { VorlagenFeld } from './typen.ts';
 
@@ -75,6 +75,24 @@ export function kopfSetzen(text: string, vorlage: string, felder: VorlagenFeld[]
 	const rumpf = text.slice(laenge);
 	if (!(doc.contents as unknown as YAMLMap).items.length) return laenge ? rumpf.replace(/^\r?\n/, '') : text;
 	return `---\n${doc.toString({ lineWidth: 0 }).trimEnd()}\n---\n${laenge ? '' : '\n'}${rumpf}`;
+}
+
+/** Wendet `ersetze` auf den ganzen Text an, im Kopfbereich aber nur auf die Werte und so, dass er gültiges YAML bleibt. */
+export function kopfErsetzen(text: string, ersetze: (s: string) => string): string {
+	const kopf = KOPF.exec(text);
+	if (!kopf) return ersetze(text);
+	const rumpf = ersetze(text.slice(kopf[0].length));
+	if (!kopf[1].includes('{{')) return kopf[0] + rumpf;
+	// Ohne Anführungszeichen hält YAML `{{datum}}` für eine Liste von Schlüsseln.
+	const inhalt = kopf[1].replace(/^([ \t]*(?:- +)?(?:[\w-]+:[ \t]+)?)(\{\{[^"\\\r\n]*)$/gm, '$1"$2"');
+	const { doc, brauchbar } = lies(`---\n${inhalt}\n---\n`);
+	if (!brauchbar) return ersetze(text);
+	visit(doc, {
+		Scalar(art, knoten) {
+			if (art !== 'key' && typeof knoten.value === 'string') knoten.value = schuetzen(ersetze(freilegen(knoten.value)));
+		}
+	});
+	return `---\n${doc.toString({ lineWidth: 0 }).trimEnd()}\n---\n${rumpf}`;
 }
 
 const TYP = /^type[ \t]*:[ \t]*(["']?)([^"'#\r\n]*?)\1[ \t]*(?:#.*)?$/m;

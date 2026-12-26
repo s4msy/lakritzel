@@ -7,9 +7,10 @@ import type { Altfassung, Fassung, SpeicherErgebnis, SyncStatus } from '#lib/typ
 import { BILDORDNER } from '#lib/constants.ts';
 import { hakenVereinen } from '#lib/haken.ts';
 import { einbindungen } from './einbindungen.ts';
-import { bilderVon, BILDWEGE, bildUmbenennen, type Eintrag, entziffern, fassungenVon, geloeschteVon, LOG, wegeAnpassen } from './historie.ts';
+import { bilderVon, bildUmbenennen, type Eintrag, entziffern, fassungenVon, geloeschteVon, LOG, VERWEISE } from './historie.ts';
 import { bildname, innerhalb, pruefeNotizPfad, PfadFehler, pruefePfad } from './pfade.ts';
 import { schloss } from './schloss.ts';
+import { verweiseAnpassen, wegeAnpassen } from '#lib/verknuepfung.ts';
 
 export interface AblageOptionen {
 	ordner: string;
@@ -248,12 +249,14 @@ export class Ablage {
 			await rename(quelle, ziel);
 			const [alt, neu] = [pruefeNotizPfad(von), pruefeNotizPfad(nach)];
 			await this.#festhalten(`Umbenannt: ${neu}`);
-			const inhalt = await readFile(ziel, 'utf8');
-			const angepasst = wegeAnpassen(inhalt, alt, neu);
-			if (angepasst !== inhalt) {
-				await this.#schreiben(neu, angepasst);
-				await this.#festhalten(`${BILDWEGE}${neu}`);
+			// Links in anderen Notizen sollen weiter hierher führen.
+			for (const p of await this.liste()) {
+				const da = await this.#fallsVorhanden(p);
+				if (!da) continue;
+				const angepasst = p === neu ? wegeAnpassen(da.inhalt, alt, neu) : verweiseAnpassen(da.inhalt, p, p, alt, neu);
+				if (angepasst !== da.inhalt) await this.#schreiben(p, angepasst);
 			}
+			await this.#festhalten(`${VERWEISE}${neu}`);
 			this.#vergissKonflikt(von);
 		});
 	}

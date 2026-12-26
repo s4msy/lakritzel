@@ -2,6 +2,7 @@ import path from 'node:path';
 import {
 	DATA_DIR, GIT_AUTHOR_EMAIL, GIT_AUTHOR_NAME, GIT_BRANCH, GIT_REMOTE_URL, GIT_TOKEN, GIT_USERNAME, SATZ_SOCKET, SYNC_MINUTES, TEMPLATE_DIR
 } from '$app/env/private';
+import { Adressbuchablage } from './adressbuch.ts';
 import { Ablage } from './ablage.ts';
 import { Exporter } from './export.ts';
 import { Freigaben } from './freigaben.ts';
@@ -26,6 +27,8 @@ export const vorlagen = new Vorlagen(path.resolve(TEMPLATE_DIR), path.join(daten
 export const exporter = new Exporter(ablage, vorlagen, path.join(daten, 'export'), path.resolve(SATZ_SOCKET));
 
 export const freigaben = new Freigaben(path.join(daten, 'freigaben'), ablage);
+
+export const adressbuch = new Adressbuchablage(path.join(daten, 'adressbuch'));
 
 export const zugang = new Zugang(path.join(daten, 'anmeldung'));
 

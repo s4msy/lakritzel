@@ -3,6 +3,7 @@
 	import { verweisZu, type Dialogart, type Dialogstart } from '#lib/kritzeln/dialog.ts';
 	import { zielErlaubt } from '#lib/kritzeln/schema.ts';
 	import { formel } from '#lib/markdown.ts';
+	import { notizname, notizZiel, ohneEndung } from '#lib/verknuepfung.ts';
 
 	let {
 		pfad,
@@ -32,10 +33,17 @@
 	};
 	const mitQuelle = $derived(!['verweis', 'bild', 'tabelle'].includes(start.art));
 
+	/** Andere Notizen stehen im Feld mit ihrem Namen, nicht mit dem Weg dorthin. */
+	function alsName(ziel: string) {
+		const notiz = notizZiel(pfad, ziel);
+		// Eine Sprungmarke ginge dabei verloren.
+		return notiz && !ziel.includes('#') && notizen.includes(notiz) ? ohneEndung(notiz) : ziel;
+	}
+
 	export function oeffnen(s: Dialogstart) {
 		start = s;
 		ergebnis = null;
-		ziel = s.ziel ?? '';
+		ziel = s.art === 'verweis' ? alsName(s.ziel ?? '') : (s.ziel ?? '');
 		text = s.text ?? '';
 		quelle = s.quelle ?? (s.art === 'diagramm' ? 'graph LR\n  Idee --> Notiz\n  Notiz --> PDF' : '');
 		gross = s.gross ?? false;
@@ -53,7 +61,10 @@
 				fehler = 'Diese Art von Adresse ist nicht erlaubt.';
 				return;
 			}
-			ergebnis = { art, ziel: adresse, text: text.trim() };
+			const notiz = art === 'verweis' ? notizen.find((n) => ohneEndung(n) === adresse) : undefined;
+			ergebnis = notiz
+				? { art, ziel: verweisZu(pfad, notiz), text: text.trim() || notizname(notiz) }
+				: { art, ziel: adresse, text: text.trim() };
 		} else ergebnis = { art: 'quelle', was: art, quelle, gross };
 		dialog.close();
 		beiSchluss(ergebnis);
@@ -70,7 +81,7 @@
 			<label for="e-ziel">Adresse oder andere Notiz</label>
 			<input id="e-ziel" bind:value={ziel} required autocomplete="off" list="e-notizen" placeholder="https://…" />
 			<datalist id="e-notizen">
-				{#each notizen as n (n)}{#if n !== pfad}<option value={verweisZu(pfad, n)}></option>{/if}{/each}
+				{#each notizen as n (n)}{#if n !== pfad}<option value={ohneEndung(n)}></option>{/if}{/each}
 			</datalist>
 			<label for="e-text">Angezeigter Text</label>
 			<input id="e-text" bind:value={text} autocomplete="off" />

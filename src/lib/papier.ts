@@ -1,5 +1,7 @@
+import { ANREDE, GRUSS } from './adressen.ts';
 import { ANGABEN, ersteZeileIstTitel, feldwerte, istPraesentation, vorlageVon } from './kopfbereich.ts';
 import type { VorlagenFeld } from './typen.ts';
+import { langesDatum } from './zeit.ts';
 
 /** Maße in Millimetern, an den PDFs der mitgelieferten Vorlagen abgelesen. Ändert sich eine Vorlage, hier nachziehen. */
 export interface Papiermass {
@@ -22,7 +24,8 @@ const MASSE: Record<string, Papiermass> = {
 };
 
 const zeilen = (name: string): VorlagenFeld => ({ name, titel: name, art: 'zeilen' });
-const BRIEF = ['absender', 'author', 'telefon', 'email', 'title', 'ort', 'date', 'anrede', 'gruss']
+/** Angaben des DIN-Briefs, so wie sie im Kopfbereich heißen */
+export const BRIEF = ['absender', 'author', 'telefon', 'email', 'title', 'ort', 'date', 'anrede', 'gruss']
 	.map((name): VorlagenFeld => ({ name, titel: name, art: 'text' }))
 	.concat(['absenderadresse', 'empfaenger', 'anlagen'].map(zeilen));
 
@@ -50,7 +53,6 @@ export interface Papier {
 	brief: Brief | null;
 }
 
-const heute = () => new Date().toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** Was auf dem Blatt außer dem Text der Notiz zu sehen ist. */
 export function papierVon(text: string): Papier {
@@ -75,10 +77,10 @@ export function papierVon(text: string): Papier {
 			absender: [name, ...anschrift, wert('telefon') && `Telefon: ${wert('telefon')}`, wert('email') && `E-Mail: ${wert('email')}`].filter(Boolean),
 			ruecksendung: name && [name, ...anschrift].join(', '),
 			empfaenger: liste('empfaenger'),
-			datum: [wert('ort'), wert('date') || heute()].filter(Boolean).join(', '),
+			datum: [wert('ort'), wert('date') || langesDatum()].filter(Boolean).join(', '),
 			betreff: wert('title'),
-			anrede: wert('anrede') || 'Sehr geehrte Damen und Herren,',
-			gruss: wert('gruss') || 'Mit freundlichen Grüßen',
+			anrede: wert('anrede') || ANREDE,
+			gruss: wert('gruss') || GRUSS,
 			name,
 			anlagen: liste('anlagen')
 		};

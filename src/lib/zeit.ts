@@ -8,3 +8,6 @@ export function zeitpunkt(iso: string): string {
 	const d = new Date(iso);
 	return `${tag.format(d) === tag.format(new Date()) ? 'heute' : tag.format(d)}, ${uhr.format(d)}`;
 }
+
+/** Datum wie im Brief: 26. Dezember 2026 */
+export const langesDatum = (d = new Date()) => d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });

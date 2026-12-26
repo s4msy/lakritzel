@@ -163,3 +163,28 @@ export interface Altfassung {
 	/** Fehlt, wenn es Lakritzel selbst war. */
 	autor: string | null;
 }
+
+/** Ein Empfänger im Adressbuch */
+export interface Adresse {
+	id: string;
+	/** Anschrift wie auf dem Umschlag, eine Zeile je Angabe. Die erste ist der Name. */
+	anschrift: string;
+	/** Leer: „Sehr geehrte Damen und Herren,“ */
+	anrede: string;
+}
+
+/** Eigene Angaben für den Briefkopf */
+export interface Absender {
+	name: string;
+	anschrift: string;
+	telefon: string;
+	email: string;
+	ort: string;
+	/** Leer: „Mit freundlichen Grüßen“ */
+	gruss: string;
+}
+
+export interface Adressbuch {
+	absender: Absender | null;
+	adressen: Adresse[];
+}

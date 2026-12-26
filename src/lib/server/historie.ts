@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { BILDORDNER } from '#lib/constants.ts';
 import type { Altfassung } from '#lib/typen.ts';
 import { genannt } from './einbindungen.ts';
 
@@ -23,8 +22,10 @@ export interface Eintrag {
 	schritte: Schritt[];
 }
 
-/** Betreff eines Commits, der nur die Wege zu den Bildern an einen neuen Ordner anpasst */
-export const BILDWEGE = 'Bildwege: ';
+/** Betreff eines Commits, der nur Links und Bildwege an einen neuen Namen oder Ordner anpasst */
+export const VERWEISE = 'Verweise: ';
+/** Bis 0.14 hieß er anders, die Commits gibt es weiterhin. */
+const NUR_WEGE = new RegExp(`^(?:${VERWEISE}|Bildwege: )`);
 
 /** Argumente für `git log`, dessen Ausgabe `entziffern` versteht. Zusammenführungen zählen nur, wo sie selbst Text ergeben haben. */
 export const LOG = [
@@ -67,7 +68,7 @@ export function fassungenVon(log: Eintrag[], pfad: string, heute: string, eigene
 	for (const e of log) {
 		const s = e.schritte.find((s) => s.pfad === name);
 		if (!s || s.art === 'weg') continue;
-		if (e.betreff.startsWith(BILDWEGE)) {
+		if (NUR_WEGE.test(e.betreff)) {
 			if (gleich.has(s.blob)) gleich.add(s.blobDavor);
 			continue;
 		}
@@ -94,15 +95,6 @@ export function geloeschteVon(log: Eintrag[], vorhanden: Iterable<string>, eigen
 		}
 	}
 	return aus;
-}
-
-/** Weg von einer Notiz zum Bildordner */
-const zumBildordner = (notiz: string) => `${'../'.repeat(notiz.split('/').length - 1)}${BILDORDNER}/`;
-
-/** In einem anderen Ordner führt der Weg zu den Bildern anders entlang. */
-export function wegeAnpassen(inhalt: string, von: string, nach: string): string {
-	const [alt, neu] = [zumBildordner(von), zumBildordner(nach)];
-	return alt === neu ? inhalt : inhalt.replaceAll(`](${alt}`, `](${neu}`).replaceAll(`](<${alt}`, `](<${neu}`);
 }
 
 /** Hochgeladene Bilder, die ein Text nennt: der Name, wie er dasteht, und die Datei dazu. */

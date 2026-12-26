@@ -18,5 +18,7 @@ export function verweisZu(von: string, nach: string): string {
 	const b = nach.split('/');
 	let gleich = 0;
 	while (gleich < a.length && gleich < b.length - 1 && a[gleich] === b[gleich]) gleich++;
-	return [...a.slice(gleich).map(() => '..'), ...b.slice(gleich)].join('/');
+	const weg = [...a.slice(gleich).map(() => '..'), ...b.slice(gleich)].join('/').replace(/[%?#`]/g, encodeURIComponent);
+	// „Termin: Montag.md“ sähe sonst aus wie eine Adresse mit eigenem Protokoll.
+	return /^[^/]*:/.test(weg) ? `./${weg}` : weg;
 }

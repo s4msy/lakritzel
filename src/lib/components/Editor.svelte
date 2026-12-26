@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-	import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+	import type { CompletionContext, CompletionResult } from '@codemirror/autocomplete';
+	import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language';
 	import { languages } from '@codemirror/language-data';
 	import { EditorSelection, EditorState, StateEffect, StateField } from '@codemirror/state';
 	import { Decoration, type DecorationSet, EditorView, keymap, WidgetType } from '@codemirror/view';
@@ -12,9 +13,12 @@
 	import type { Auftrag } from '#lib/kritzeln/befehle.ts';
 	import { textAusrichten } from '#lib/kritzeln/textausrichtung.ts';
 	import type { Fund } from '#lib/suche.ts';
+	import { AUSWAHL, notizlink, notizname, ordnerVon, vorschlaege } from '#lib/verknuepfung.ts';
 	import { textfunde, type Vergleich } from '#lib/vergleich.ts';
 
 	let {
+		pfad,
+		notizen,
 		vergleich = null,
 		beiAenderung,
 		beiSpeichern,
@@ -22,6 +26,9 @@
 		beiFokus,
 		beiBildern
 	}: {
+		pfad: string;
+		/** Zur Auswahl beim Tippen von `[[` */
+		notizen: string[];
 		vergleich?: Vergleich | null;
 		beiAenderung: (text: string) => void;
 		beiSpeichern: () => void;
@@ -121,7 +128,33 @@
 
 	$effect(() => hervorheben(vergleich));
 
+	/** Wer `[[` tippt, wählt eine Notiz aus und bekommt einen gewöhnlichen Link. */
+	function notizwahl({ state, pos }: CompletionContext): CompletionResult | null {
+		const zeile = state.doc.lineAt(pos);
+		const treffer = notizen.length && AUSWAHL.exec(zeile.text.slice(0, pos - zeile.from));
+		if (!treffer) return null;
+		// In der Shell bedeutet [[ etwas anderes.
+		for (let n: ReturnType<ReturnType<typeof syntaxTree>['resolveInner']> | null = syntaxTree(state).resolveInner(pos, -1); n; n = n.parent) {
+			if (/Code/.test(n.name)) return null;
+		}
+		return {
+			from: pos - treffer[1].length,
+			filter: false,
+			options: vorschlaege(notizen, pfad, treffer[1]).map((p) => ({
+				label: notizname(p),
+				detail: ordnerVon(p),
+				apply: (v, _, von, bis) => {
+					// Der Editor schließt die Klammern beim Tippen von selbst.
+					const ende = v.state.sliceDoc(bis, bis + 2) === ']]' ? bis + 2 : bis;
+					const insert = notizlink(pfad, p);
+					v.dispatch({ changes: { from: von - 2, to: ende, insert }, selection: { anchor: von - 2 + insert.length }, userEvent: 'input.complete' });
+				}
+			}))
+		};
+	}
+
 	const erweiterungen = [
+		EditorState.languageData.of(() => [{ autocomplete: notizwahl }]),
 		unterschiede,
 		fundstellen,
 		keymap.of([
@@ -165,7 +198,7 @@
 			}
 		}),
 		EditorState.phrases.of({
-			Find: 'Suchen', Replace: 'Ersetzen', next: 'weiter', previous: 'zurück', all: 'alle',
+			Completions: 'Notiz verknüpfen', Find: 'Suchen', Replace: 'Ersetzen', next: 'weiter', previous: 'zurück', all: 'alle',
 			'match case': 'Groß/klein', regexp: 'Regex', 'by word': 'ganzes Wort',
 			replace: 'ersetzen', 'replace all': 'alle ersetzen', close: 'schließen'
 		})
@@ -349,6 +382,29 @@
 		background: var(--color-surface);
 		color: var(--color-text);
 		border-color: var(--color-border);
+	}
+	.editor :global(.cm-tooltip.cm-tooltip-autocomplete) {
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-bg);
+		color: var(--color-text);
+		box-shadow: 0 6px 20px rgb(30 20 10 / 0.25);
+	}
+	.editor :global(.cm-tooltip.cm-tooltip-autocomplete > ul) {
+		max-width: min(26rem, 90vw);
+		font: 1rem/1.35 'Atkinson Hyperlegible', sans-serif;
+	}
+	.editor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li) {
+		padding: var(--space-2) var(--space-3);
+	}
+	.editor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]) {
+		background: var(--color-surface);
+		color: var(--color-primary);
+	}
+	.editor :global(.cm-completionDetail) {
+		color: var(--color-muted);
+		font-size: 0.875rem;
+		font-style: normal;
 	}
 	.editor :global(.cm-textfield),
 	.editor :global(.cm-button) {

@@ -1,5 +1,6 @@
 import type { Mark, Node } from 'prosemirror-model';
 import { stoert } from '#lib/ausrichtung.ts';
+import { alsZiel } from '#lib/verknuepfung.ts';
 import { bloecke as alsKnoten, inline as alsInline, md, type Herkunft } from './lesen.ts';
 import { schema } from './schema.ts';
 
@@ -82,17 +83,12 @@ function codestueck(text: string): string {
 	return zaun + luft + text + luft + zaun;
 }
 
-function ziel(adresse: string, titel: string): string {
-	const a = !adresse || /[\s()<>]/.test(adresse) ? `<${adresse.replace(/[<>]/g, '\\$&')}>` : adresse;
-	return titel ? `${a} "${titel.replace(/["\\]/g, '\\$&')}"` : a;
-}
-
 function atom(node: Node): string {
 	const a = node.attrs;
 	switch (node.type.name) {
 		case 'umbruch': return '\\\n';
 		case 'formel': return a.gross ? `$$${a.tex}$$` : `$${a.tex}$`;
-		case 'bild': return `![${a.text.replace(/[[\]\\*_`]/g, '\\$&')}](${ziel(a.ziel, a.titel)})${a.zusatz}`;
+		case 'bild': return `![${a.text.replace(/[[\]\\*_`]/g, '\\$&')}](${alsZiel(a.ziel, a.titel)})${a.zusatz}`;
 		default: return a.quelle;
 	}
 }
@@ -136,7 +132,7 @@ function setze(alle: Einheit[], art: Art): string {
 	const schliesse = (bis: number) => {
 		while (offen.length > bis) {
 			const m = offen.pop()!;
-			aus += m.type.name === 'verweis' ? `](${ziel(m.attrs.ziel, m.attrs.titel)})` : zeichen[m.type.name];
+			aus += m.type.name === 'verweis' ? `](${alsZiel(m.attrs.ziel, m.attrs.titel)})` : zeichen[m.type.name];
 		}
 	};
 	for (let i = 0; i < stuecke.length; i++) {

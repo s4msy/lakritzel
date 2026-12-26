@@ -1,5 +1,6 @@
 import { type Eintrag, textVon } from './lager.ts';
 import { KOPF } from './markdown.ts';
+import { notizZiel } from './verknuepfung.ts';
 
 /** Ein Stück eines Auszugs, `treffer` ist hervorgehoben. */
 export interface Teil {
@@ -65,7 +66,7 @@ function zeileKlar(z: string): string {
 	let s = z.replace(/^\s*(?:>\s?)+/, '').replace(/^\s*(?:#{1,6}|[-+*])\s+/, '').replace(/^\[[ xX]\]\s+/, '');
 	if (/^\s*\|/.test(s)) s = s.replace(/^\s*\|\s*|\s*\|\s*$/g, '').replace(/\s*(?<!\\)\|\s*/g, ' · ');
 	return s
-		.replace(VERWEIS, (_, text: string, ziel: string) => (!text || text === ziel ? ziel : `${text} (${ziel})`))
+		.replace(VERWEIS, (_, text: string, ziel: string) => (!text || text === ziel ? ziel : notizZiel('', ziel) ? text : `${text} (${ziel})`))
 		.replace(DOPPELT, '$2')
 		.replace(STERN, '$1')
 		.replace(STRICH, '$2')
