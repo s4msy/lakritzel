@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Altfassung, Fassung, SpeicherErgebnis, SyncStatus } from '#lib/typen.ts';
 import { BILDORDNER } from '#lib/constants.ts';
+import { enthalten } from '#lib/enthalten.ts';
 import { hakenVereinen } from '#lib/haken.ts';
 import { einbindungen } from './einbindungen.ts';
-import { bilderVon, bildUmbenennen, type Eintrag, entziffern, fassungenVon, geloeschteVon, LOG, VERWEISE } from './historie.ts';
+import { bilderVon, bildUmbenennen, blobHash, type Eintrag, entziffern, fassungenVon, geloeschteVon, LOG, VERWEISE } from './historie.ts';
 import { bildname, innerhalb, pruefeNotizPfad, PfadFehler, pruefePfad } from './pfade.ts';
 import { schloss } from './schloss.ts';
 import { verweiseAnpassen, wegeAnpassen } from '#lib/verknuepfung.ts';
@@ -38,6 +39,8 @@ export class Ablage {
 	#timer: NodeJS.Timeout | undefined;
 	#status: SyncStatus;
 	/** Gelesene Historie, gültig bis zum nächsten Commit */
+	/** Je Notiz die Hashes der letzten Stände, auch derer zwischen zwei Commits */
+	readonly #staende = new Map<string, string[]>();
 	#historie: { kopf: string; log: Promise<Eintrag[]> } | null = null;
 
 	constructor(optionen: AblageOptionen) {
@@ -220,21 +223,48 @@ export class Ablage {
 			if (basis === null && aktuell) throw new Belegt('Diese Notiz gibt es schon');
 			if (aktuell?.hash === neu) return { pfad: p, hash: neu, konflikt: false };
 			if (aktuell && aktuell.hash !== basis) {
+				const da = { pfad: p, hash: neu, konflikt: false, zusammengefuehrt: aktuell };
+				if (await this.#ueberholt(p, inhalt, neu, basis, basisInhalt)) return da;
 				if (basisInhalt !== undefined && hash(basisInhalt) === basis) {
 					const beides = (await this.#verschmelzen(aktuell.inhalt, basisInhalt, inhalt)) ?? hakenVereinen(aktuell.inhalt, basisInhalt, inhalt);
 					if (beides !== null) {
 						await this.#schreiben(p, beides);
+						this.#merkeStand(p, aktuell.hash, hash(beides));
 						return { pfad: p, hash: neu, konflikt: false, zusammengefuehrt: { inhalt: beides, hash: hash(beides) } };
 					}
 				}
+				// Eine Kopie ist nur nötig, wenn sonst Text verloren ginge.
+				if (enthalten(inhalt, aktuell.inhalt)) return da;
 				const kopie = await this.#konfliktName(p, inhalt);
 				await this.#schreiben(kopie, inhalt);
 				this.#merkeKonflikt(kopie);
 				return { pfad: kopie, hash: neu, konflikt: true };
 			}
 			await this.#schreiben(p, inhalt);
+			this.#merkeStand(p, aktuell?.hash, neu);
 			return { pfad: p, hash: neu, konflikt: false };
 		});
+	}
+
+	#merkeStand(p: string, vorher: string | undefined, neu: string) {
+		const s = this.#staende.get(p) ?? [];
+		if (vorher && s.at(-1) !== vorher) s.push(vorher);
+		s.push(neu);
+		this.#staende.set(p, s.slice(-100));
+	}
+
+	/**
+	 * Gab es diesen Text hier nach seiner Basis schon einmal? Dann kommt er zum zweiten Mal, etwa weil das Gerät
+	 * die Antwort nicht mehr mitbekam, und der heutige Stand hat ihn abgelöst.
+	 */
+	async #ueberholt(p: string, inhalt: string, neu: string, basis: string | null, basisInhalt?: string): Promise<boolean> {
+		const s = this.#staende.get(p) ?? [];
+		const seit = s.lastIndexOf(basis ?? '');
+		if (seit >= 0 && s.lastIndexOf(neu) > seit) return true;
+		if (basisInhalt === undefined || hash(basisInhalt) !== basis) return false;
+		const blobs = (await this.#gelesen()).flatMap((e) => e.schritte.filter((x) => x.pfad === p).map((x) => x.blob));
+		const [hier, dort] = [inhalt, basisInhalt].map((t) => blobs.indexOf(blobHash(t, blobs[0]?.length)));
+		return hier >= 0 && hier < dort;
 	}
 
 	umbenennen(von: string, nach: string) {
@@ -304,6 +334,11 @@ export class Ablage {
 	/** Die Historie samt allem, was bis eben geschrieben wurde. Leer, solange es keinen Commit gibt. */
 	async #log(): Promise<Eintrag[]> {
 		await this.#dateien(() => this.#commit());
+		return this.#gelesen();
+	}
+
+	/** Die Historie bis zum letzten Commit */
+	async #gelesen(): Promise<Eintrag[]> {
 		const kopf = await this.#ref('HEAD');
 		if (!kopf) return [];
 		if (this.#historie?.kopf !== kopf) {
@@ -525,11 +560,14 @@ export class Ablage {
 		for (const [p, s] of stufen) {
 			const eigene = s.has('2') ? await this.#git(['show', `:2:${p}`]) : null;
 			const fremde = s.has('3') ? await this.#git(['show', `:3:${p}`]) : null;
-			const haupt = fremde ?? eigene;
+			// Steckt die eine Fassung ganz in der anderen, genügt die längere.
+			const eigeneGenuegt = !!eigene && !!fremde && enthalten(fremde.toString(), eigene.toString());
+			const fremdeGenuegt = !!eigene && !!fremde && enthalten(eigene.toString(), fremde.toString());
+			const haupt = eigeneGenuegt && !fremdeGenuegt ? eigene : (fremde ?? eigene);
 			// Wurde die Datei auf einer Seite gelöscht und auf der anderen geändert, gewinnt die Änderung.
 			if (haupt) await this.#schreiben(p, haupt);
 			else await rm(path.join(this.ordner, p), { force: true });
-			if (eigene && fremde && !eigene.equals(fremde)) {
+			if (eigene && fremde && !eigeneGenuegt && !fremdeGenuegt) {
 				const kopie = await this.#konfliktName(p, eigene);
 				await this.#schreiben(kopie, eigene);
 				kopien.push(kopie);

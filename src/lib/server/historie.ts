@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { Altfassung } from '#lib/typen.ts';
 import { genannt } from './einbindungen.ts';
@@ -26,6 +27,10 @@ export interface Eintrag {
 export const VERWEISE = 'Verweise: ';
 /** Bis 0.14 hieß er anders, die Commits gibt es weiterhin. */
 const NUR_WEGE = new RegExp(`^(?:${VERWEISE}|Bildwege: )`);
+
+/** Name, unter dem Git einen Text ablegt. Die Länge verrät, ob das Repo SHA-1 oder SHA-256 benutzt. */
+export const blobHash = (text: string, laenge = 40) =>
+	createHash(laenge === 64 ? 'sha256' : 'sha1').update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest('hex');
 
 /** Argumente für `git log`, dessen Ausgabe `entziffern` versteht. Zusammenführungen zählen nur, wo sie selbst Text ergeben haben. */
 export const LOG = [

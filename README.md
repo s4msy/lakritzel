@@ -160,7 +160,9 @@ Nach der ersten Anmeldung liegen alle Notizen auch auf dem Gerät. Lakritzel sta
 
 Beim Öffnen steht die Notizliste vom letzten Mal sofort da, der Abgleich läuft danach im Hintergrund.
 
-Antwortet der Speicher des Browsers nicht, versucht Lakritzel es auf einem zweiten Weg und lädt sich notfalls einmal selbst neu. Hilft beides nicht, arbeitet es direkt mit dem Server weiter und sagt das in einem Hinweis. Nach dem Schließen und neuen Öffnen liegt wieder alles auf dem Gerät. Jeder Ausfall steht als „Meldung aus dem Browser“ im Protokoll (`docker compose logs lakritzel`).
+Antwortet der Speicher des Browsers nicht, versucht Lakritzel es auf einem zweiten Weg und lädt sich notfalls einmal selbst neu. Hilft beides nicht, arbeitet es direkt mit dem Server weiter und sagt das in einem Hinweis. Sobald der Speicher wieder antwortet, bringt Lakritzel ihn auf den neuesten Stand.
+
+Eine Konfliktkopie entsteht nur, wenn sonst Text verloren ginge: nicht für einen Stand, den der Server schon hatte, und nicht, wenn die andere Fassung alles enthält. Jeder Ausfall steht als „Meldung aus dem Browser“ im Protokoll (`docker compose logs lakritzel`).
 
 - **Voraussetzung:** HTTPS, sonst erlauben Browser keinen Start ohne Netz. Am Handy am besten über das Browsermenü installieren („App installieren“).
 - **Nur mit Netz:** PDF, TeX, Vorlagen, frühere Fassungen, Papierkorb, Bilder in den Editor einfügen, umbenennen, löschen, abmelden.

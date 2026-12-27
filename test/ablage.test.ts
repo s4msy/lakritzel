@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkS
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { beforeEach, expect, test } from 'vitest';
+import { enthalten } from '#lib/enthalten.ts';
 import { Ablage, Belegt } from '#lib/server/ablage.ts';
 
 let basis: string;
@@ -198,4 +199,37 @@ test('Bringt der Browser seine Basis mit, wird zusammengeführt, bei Widerspruch
 	expect((await a.lesen('n.md')).inhalt).toBe(beides);
 	expect(await a.liste()).toHaveLength(3);
 	expect(await a.verzeichnis()).toMatchObject({ 'n.md': r.zusammengefuehrt!.hash, [k.pfad]: k.hash });
+});
+
+test('Ein alter Zwischenstand, der noch einmal kommt, ergibt keine Kopie', async () => {
+	const a = await neu('a', '');
+	const [alt, halb, ganz] = ['# N\n\n- eins\n', '# N\n\n- eins\n- eine kleine Ergä\n', '# N\n\n- eins\n- eine kleine Ergänzung, fertig\n'];
+	const { hash } = await a.speichern('n.md', alt, null);
+	await a.abgleichen();
+	await a.speichern('n.md', ganz, hash);
+	// Diesen Stand hat der Server nie gesehen, er steckt aber im heutigen.
+	expect(await a.speichern('n.md', halb, hash, alt)).toMatchObject({ pfad: 'n.md', konflikt: false, zusammengefuehrt: { inhalt: ganz } });
+	// Diesen hatte er schon, danach wurde die Zeile neu geschrieben, auch über einen Neustart hinweg.
+	await a.abgleichen();
+	const heute = '# N\n\n- eins\n- ganz anders\n';
+	await a.speichern('n.md', heute, (await a.lesen('n.md')).hash);
+	expect((await a.speichern('n.md', ganz, hash, alt)).konflikt).toBe(false);
+	await a.abgleichen();
+	const danach = await neu('a', '');
+	expect((await danach.speichern('n.md', ganz, hash, alt)).konflikt).toBe(false);
+	expect((await danach.lesen('n.md')).inhalt).toBe(heute);
+	expect(await danach.liste()).toEqual(['n.md']);
+	// Neuer Text an derselben Stelle bleibt ein Konflikt.
+	expect((await danach.speichern('n.md', '# N\n\n- eins\n- etwas Eigenes\n', hash, alt)).konflikt).toBe(true);
+	expect((await danach.lesen('n.md')).inhalt).toBe(heute);
+});
+
+test('Enthalten heißt: Kein Wort ginge verloren', () => {
+	expect(enthalten('a b', 'a x b')).toBe(true);
+	expect(enthalten('a b c', 'a c b')).toBe(false);
+	expect(enthalten('- [x] a', '- [ ] a')).toBe(false);
+	expect(enthalten('eins zw drei', 'eins zwei drei')).toBe(true);
+	expect(enthalten('ei zw drei', 'eins zwei drei')).toBe(false);
+	expect(enthalten('eins zwei', 'eins')).toBe(false);
+	expect(enthalten('', 'eins')).toBe(true);
 });

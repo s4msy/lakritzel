@@ -54,8 +54,9 @@ export class Eingang {
 
 	async #oeffnen(versuch: number): Promise<IDBDatabase> {
 		let vorbei = false;
+		const weg = zugang.jetzt();
 		const lauf = async () => {
-			const r = zugang.jetzt().open('lakritzel-eingang', 1);
+			const r = weg.open('lakritzel-eingang', 1);
 			r.onupgradeneeded = () => {
 				r.result.createObjectStore(GETEILT, { autoIncrement: true });
 				r.result.createObjectStore(BILDER, { keyPath: 'pfad' });
@@ -68,7 +69,7 @@ export class Eingang {
 			return await mitFrist(OEFFNUNGSFRISTEN[versuch], lauf, () => (vorbei = true));
 		} catch (e) {
 			if (!(e instanceof Stumm) || versuch === OEFFNUNGSFRISTEN.length - 1) throw e;
-			zugang.wechseln();
+			zugang.wechseln(weg);
 			return this.#oeffnen(versuch + 1);
 		}
 	}

@@ -46,7 +46,7 @@ export class Fluechtig implements Speicher {
 	lesen = async (pfad: string) => this.#m.get(pfad);
 	async aendern(pfade: string[], wie: Aenderung) {
 		wie(pfade.map((p) => this.#m.get(p))).forEach((e, i) => {
-			if (e) this.#m.set(pfade[i], e);
+			if (e) this.#m.set(e.pfad, e);
 			else if (e === null) this.#m.delete(pfade[i]);
 		});
 	}
@@ -130,6 +130,7 @@ class Dauerhaft implements Speicher {
 		const wo: string[] = [];
 		for (let i = 0; ; i++) {
 			let stufe = 'beim Öffnen';
+			const benutzt = zugang.jetzt();
 			let tx: IDBTransaction | undefined;
 			let vorbei = false;
 			const abbrechen = () => {
@@ -150,7 +151,6 @@ class Dauerhaft implements Speicher {
 				return tx;
 			};
 			try {
-				const benutzt = zugang.jetzt();
 				const ergebnis = await mitFrist(FRISTEN[i], () => was(oeffne), abbrechen);
 				if (i) this.#gerettet(`${wo[0]}, zweiter Weg ${benutzt === indexedDB ? 'gleich' : 'über einen Rahmen'}`);
 				return ergebnis;
@@ -161,7 +161,7 @@ class Dauerhaft implements Speicher {
 				// Hat ein gleichzeitiger Aufruf schon gewechselt, gilt dessen Verbindung.
 				if (verbindung !== this.#db) continue;
 				this.#db = null;
-				zugang.wechseln();
+				zugang.wechseln(benutzt);
 				void verbindung?.then((db) => db.close()).catch(() => {});
 			}
 		}
@@ -231,7 +231,14 @@ export class Lager {
 	dauerhaft: boolean;
 	/** Was dieser Tab zuletzt im Speicher gesehen hat. Fällt der aus, geht es damit weiter statt mit einer leeren Liste. */
 	#gesehen = new Map<string, Eintrag>();
-	/** Wird einmal gerufen, wenn der Speicher des Browsers ausfällt. */
+	/** Speicher, der ausgefallen ist und zurückkehren soll */
+	#ausgefallen: Speicher | null = null;
+	/** Je Notiz alle Texte, die seit dem Ausfall aus diesem Tab stammen. Nur solche darf er nach der Rückkehr ersetzen. */
+	#eigene = new Map<string, Set<string>>();
+	/** Zählt Änderungen, damit bei der Rückkehr keine verloren geht. */
+	#stand = 0;
+	#heilung: Promise<boolean> | null = null;
+	/** Wird gerufen, wenn der Speicher des Browsers ausfällt. */
 	beiAusfall: ((grund: Error) => void) | null = null;
 	/** Wird gerufen, wenn der Speicher erst schwieg und auf einem zweiten Weg doch antwortete. */
 	beiRettung: ((wie: string) => void) | null = null;
@@ -254,6 +261,8 @@ export class Lager {
 			if (this.#s === benutzt) {
 				console.error('Der Speicher des Browsers fällt aus:', e);
 				this.dauerhaft = false;
+				this.#ausgefallen = benutzt;
+				this.#eigene = new Map([...this.#gesehen].map(([p, e]) => [p, new Set([textVon(e)])]));
 				this.#s = new Fluechtig(this.#gesehen);
 				this.beiAusfall?.(e as Error);
 			}
@@ -264,15 +273,65 @@ export class Lager {
 	async #aendern(pfade: string[], wie: Aenderung) {
 		let betroffen: string[] = [];
 		let neu: ReturnType<Aenderung> = [];
+		const versuche: Eintrag[] = [];
+		const vorher = this.#s;
 		await this.#tue((s) =>
 			s.aendern(pfade, (da) => {
 				neu = wie(da).map((e) => e && mitMarke(e));
+				versuche.push(...neu.filter((e) => !!e));
+				this.#stand++;
 				betroffen = pfade.filter((_, i) => neu[i] !== undefined);
 				return neu;
 			})
 		);
+		if (this.#ausgefallen) {
+			// Auch ein abgebrochener Versuch kann noch im Speicher gelandet sein.
+			for (const e of versuche) this.#eigene.set(e.pfad, (this.#eigene.get(e.pfad) ?? new Set()).add(textVon(e)));
+			// Der Speicher fiel aus, während dieser Aufruf dort noch durchkam.
+			if (vorher !== this.#s) await this.#s.aendern(pfade, () => neu);
+		}
 		neu.forEach((e, i) => e !== undefined && this.#merke(pfade[i], e));
 		if (betroffen.length) this.#melde({ art: 'geaendert', pfade: betroffen });
+	}
+
+	/**
+	 * Kehrt nach einem Ausfall zum Speicher des Browsers zurück und bringt ihn auf den Stand dieses Tabs.
+	 * Bliebe dort ein alter Zwischenstand als ungesendet liegen, ginge er beim nächsten Öffnen noch einmal zum Server.
+	 * Falsch, wenn der Speicher weiter schweigt.
+	 */
+	heilen(): Promise<boolean> {
+		return (this.#heilung ??= this.#zurueck()
+			.catch(() => false)
+			.finally(() => (this.#heilung = null)));
+	}
+
+	async #zurueck(): Promise<boolean> {
+		const ziel = this.#ausgefallen;
+		if (!ziel) return true;
+		for (;;) {
+			const stand = this.#stand;
+			const hier = new Map((await this.#s.alle()).map((e) => [e.pfad, e]));
+			const pfade = [...new Set([...hier.keys(), ...this.#eigene.keys()])];
+			await ziel.aendern(pfade, (da) => da.map((dort, i) => this.#abgeloest(dort, hier.get(pfade[i]), pfade[i])));
+			// Wurde unterdessen getippt, muss auch das noch hinüber.
+			if (stand !== this.#stand) continue;
+			this.#s = ziel;
+			this.#ausgefallen = null;
+			this.#eigene.clear();
+			this.dauerhaft = true;
+			return true;
+		}
+	}
+
+	/** Was nach der Rückkehr im Speicher stehen soll. `undefined` lässt es, wie es ist. */
+	#abgeloest(dort: Eintrag | undefined, hier: Eintrag | undefined, pfad: string): Eintrag | null | undefined {
+		if (dort && dort.lokal !== null && !this.#eigene.get(pfad)?.has(dort.lokal)) {
+			// Das hat ein anderer Tab geschrieben, oder dieser vor langer Zeit. Es wartet noch auf den Server.
+			if (!hier || hier.lokal === null || hier.lokal === dort.lokal) return undefined;
+			return mitMarke({ pfad: kopieName(pfad), server: null, lokal: hier.lokal, gesendet: null });
+		}
+		if (!hier) return dort && null;
+		return dort?.lokal === hier.lokal && dort.gesendet === hier.gesendet && dort.server?.hash === hier.server?.hash ? undefined : hier;
 	}
 
 	#merke(pfad: string, e: Eintrag | null | undefined) {
@@ -305,6 +364,7 @@ export class Lager {
 
 	async leeren() {
 		await this.#tue((s) => s.leeren());
+		this.#stand++;
 		this.#gesehen.clear();
 	}
 

@@ -280,3 +280,49 @@ test('Eine Notiz vom Gerät erscheint ohne Warten auf den Server, die neuere Fas
 	weiter();
 	await vi.waitFor(async () => expect(await g.text('n.md')).toBe('neuer'));
 });
+
+/** Speicher, der sich zum Schweigen bringen lässt. Er zählt wie der echte als ausfallend, nicht als Ersatz. */
+function wackelig() {
+	const echt = new Fluechtig();
+	const lage = { stumm: false, echt };
+	const speicher = new Proxy(echt, {
+		get: (ziel, name) => {
+			const wert = Reflect.get(ziel, name);
+			return typeof wert !== 'function' ? wert : (...a: unknown[]) => (lage.stumm ? Promise.reject(new Stumm('stumm')) : wert.apply(ziel, a));
+		},
+		getPrototypeOf: () => Object.prototype
+	});
+	return { lage, speicher };
+}
+
+test('Kehrt der Speicher zurück, liegt dort kein alter Zwischenstand mehr', async () => {
+	const { lage, speicher } = wackelig();
+	const lager = new Lager(speicher);
+	const f = await ablage.lesen('n.md');
+	await lager.vomServer([{ pfad: 'n.md', fassung: f, erwartet: undefined }]);
+	await lager.schreiben('n.md', 'halb', f.inhalt, f);
+	lage.stumm = true;
+	await lager.schreiben('n.md', 'halb und ganz', 'halb', f);
+	expect(await lager.heilen()).toBe(false);
+	await lager.bestaetigt('n.md', { inhalt: 'halb und ganz', hash: 'g' });
+	expect(await lage.echt.lesen('n.md')).toMatchObject({ lokal: 'halb', offen: 1 });
+	lage.stumm = false;
+	const heilung = lager.heilen();
+	const tippen = lager.schreiben('n.md', 'halb und ganz!', 'halb und ganz', { inhalt: 'halb und ganz', hash: 'g' });
+	expect([await heilung, await tippen, lager.dauerhaft]).toEqual([true, 'n.md', true]);
+	expect(await lage.echt.alle()).toEqual([{ pfad: 'n.md', server: { inhalt: 'halb und ganz', hash: 'g' }, lokal: 'halb und ganz!', gesendet: null, offen: 1 }]);
+});
+
+test('Nach der Rückkehr bleibt Ungesendetes aus anderen Tabs unangetastet', async () => {
+	const { lage, speicher } = wackelig();
+	const lager = new Lager(speicher);
+	const f = await ablage.lesen('n.md');
+	await lager.vomServer(['n.md', 'm.md'].map((pfad) => ({ pfad, fassung: f, erwartet: undefined })));
+	lage.stumm = true;
+	await lager.schreiben('n.md', 'hier', f.inhalt, f);
+	for (const pfad of ['n.md', 'm.md']) await lage.echt.aendern([pfad], () => [{ pfad, server: f, lokal: 'anderer Tab', gesendet: null, offen: 1 }]);
+	lage.stumm = false;
+	expect(await lager.heilen()).toBe(true);
+	const texte = (await lager.alle()).map((e) => [e.pfad.replace(/konflikt-.*/, 'konflikt'), e.lokal]);
+	expect(texte).toEqual([['n.md', 'anderer Tab'], ['m.md', 'anderer Tab'], ['n.konflikt', 'hier']]);
+});

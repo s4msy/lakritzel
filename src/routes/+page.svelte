@@ -224,11 +224,17 @@
 
 	/* ---------- Der Speicher des Geräts fällt aus ---------- */
 
-	const AUSFALL = 'Der Speicher dieses Geräts antwortet gerade nicht. Deine Änderungen gehen direkt zum Server. Schließ Lakritzel und öffne es neu, sobald alles gespeichert ist.';
+	const AUSFALL = 'Der Speicher dieses Geräts antwortet gerade nicht. Deine Änderungen gehen direkt zum Server. Bleibt es dabei, schließ Lakritzel und öffne es neu, sobald alles gespeichert ist.';
 
 	const NEUSTART = 'neustart';
 	const geoeffnet = Date.now();
-	const melden = (was: string) => void api.stoerung(`${was}. ${((Date.now() - geoeffnet) / 1000).toFixed(1)} s nach dem Öffnen, ${liste.length} Notizen`).catch(() => {});
+	const schlafe = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+
+	function melden(was: string) {
+		const zeile = `${was}. ${((Date.now() - geoeffnet) / 1000).toFixed(1)} s nach dem Öffnen, ${liste.length} Notizen`;
+		// Kommt die App gerade aus dem Hintergrund zurück, fehlt oft noch das Netz.
+		void api.stoerung(zeile).catch(() => schlafe(15_000).then(() => api.stoerung(zeile)).catch(() => {}));
+	}
 
 	lager.beiRettung = (wie) => {
 		lager.beiRettung = null;
@@ -246,14 +252,30 @@
 	lager.beiAusfall = (grund) => {
 		dauerhaft = false;
 		melden(`Browserspeicher ausgefallen: ${grund.message}`);
-		if (neuLaden()) return;
-		hinweis = AUSFALL;
 		// Ab jetzt zählt der Server: alles von dort holen und Ungesendetes hinschicken.
 		gespiegelt = null;
 		vollstaendig = false;
-		void speicherprobe().then((p) => melden(`Speicherprobe: ${p}`));
 		void nachsehen();
+		void erholen(true);
 	};
+
+	/** Meist antwortet der Speicher kurz darauf wieder. Dann merkt niemand etwas davon. */
+	async function erholen(gerade: boolean) {
+		const start = Date.now();
+		if (await lager.heilen()) {
+			dauerhaft = lager.dauerhaft;
+			if (hinweis === AUSFALL) hinweis = null;
+			melden(`Browserspeicher antwortet wieder${gerade ? `, nach ${((Date.now() - start) / 1000).toFixed(1)} s` : ''}`);
+			return;
+		}
+		if (!gerade || neuLaden()) return;
+		hinweis = AUSFALL;
+		void speicherprobe().then((p) => melden(`Speicherprobe: ${p}`));
+		for (const pause of [3_000, 10_000]) {
+			await schlafe(pause);
+			if (!lager.dauerhaft) await erholen(false);
+		}
+	}
 
 	/* ---------- Das Lager meldet sich, auch aus anderen Tabs ---------- */
 
@@ -563,6 +585,7 @@
 
 	async function nachsehen() {
 		if (document.hidden) return;
+		if (hinweis === AUSFALL) void erholen(false);
 		try {
 			const neu = await api.status();
 			// Nach einer Funkpause kann sich auf dem Server auch ohne neuen Commit etwas getan haben.
