@@ -78,6 +78,29 @@ test('Mitgelieferte Vorlagen setzen eine Notiz ohne LaTeX-Fehler', async () => {
 	expect((await exporter.status('fehlt.md')).zustand).toBe('fehler');
 }, 120_000);
 
+test('Briefe zählen ihre Seiten rechts unten, aber nur wenn es mehrere sind', async () => {
+	const absatz = 'Dieser Absatz ist lang genug, um im Brief mehrere Zeilen zu füllen, damit er irgendwann auf die nächste Seite läuft.\n\n';
+	const fuss = async (name: string, absaetze: number, kopf = '') => {
+		await ablage.speichern(name, `---\nvorlage: din-brief\nabsender: Erika Muster\n${kopf}---\n# Betreff\n\n${absatz.repeat(absaetze)}`, null);
+		const pdf = await exporter.holen(name, 'pdf');
+		expect(await exporter.status(name)).toEqual({ zustand: 'fertig', meldung: null });
+		return execFileSync('pdftotext', ['-bbox', pdf, '-']).toString().split('<page ').slice(1).map((seite) => {
+			const worte = [...seite.matchAll(/xMax="([\d.]+)" yMax="([\d.]+)">(.+?)<\/word>/g)].filter((w) => +w[2] > 780);
+			return { text: worte.map((w) => w[3]).join(' '), rechts: +(worte.at(-1)?.[1] ?? 0), unten: +(worte.at(-1)?.[2] ?? 0) };
+		});
+	};
+	expect((await fuss('kurz.md', 2)).map((s) => s.text)).toEqual(['']);
+	for (const [name, kopf] of [['lang.md', ''], ['lang-inter.md', 'schrift: inter\n']]) {
+		const seiten = await fuss(name, 40, kopf);
+		expect(seiten.length).toBeGreaterThan(2);
+		expect(seiten.map((s) => s.text)).toEqual(seiten.map((_, i) => `Seite ${i + 1} von ${seiten.length}`));
+		for (const s of seiten) {
+			expect(Math.abs(s.rechts - (595.28 - 56.7))).toBeLessThan(1.5);
+			expect(s.unten).toBeCloseTo(seiten[0].unten, 0);
+		}
+	}
+}, 120_000);
+
 test('Ausgerichtete Blöcke stehen im PDF mittig oder rechts, auch Überschriften', async () => {
 	const inhalt = 'Anfang\n\n::: center\nMittig\n:::\n\n::: right\n## Kapitel\n\nRechts\n\n![Logo](logo.png)\n:::\n\nEnde\n';
 	copyFileSync('static/icon-192.png', path.join(ablage.ordner, 'logo.png'));

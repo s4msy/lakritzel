@@ -214,6 +214,8 @@ Links und Vorschläge liegen im Volume unter `freigaben/`, nicht im Notiz-Repo.
 
 „Vorlage“ zeigt, wie das PDF aussehen kann, und fragt Angaben wie Empfänger oder Betreff in einem Formular ab. Dabei sind **Standard**, **Bericht** (mit Titelseite, auf Basis von [Eisvogel](https://github.com/Wandmalfarbe/pandoc-latex-template)) und **DIN-Brief**. Die Auswahl steht im Kopfbereich der Notiz, etwa `vorlage: din-brief`.
 
+Briefe über mehrere Seiten tragen auf jeder Seite unten rechts „Seite 1 von 2“, auch auf der ersten. Ein einseitiger Brief bekommt keine Seitenzahl.
+
 Weitere Vorlagen kommen als ZIP oder von einer öffentlichen Git-Adresse. Hinter `#` lässt sich ein Tag oder Branch angeben. Sie liegen im Volume unter `vorlagen/`. Aktualisiert wird nur auf Knopfdruck.
 
 Es genügt eine gewöhnliche Pandoc-Vorlage mit genau einer `.latex`-Datei. Mit einer `vorlage.json` daneben bekommt sie ein Formular:

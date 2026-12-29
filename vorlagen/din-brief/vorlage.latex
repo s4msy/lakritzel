@@ -45,6 +45,16 @@ $if(highlighting-macros)$
 $highlighting-macros$
 $endif$
 \providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+% „Seite x von y“ rechts in der Fußzeile, auch auf der ersten Seite, aber nur bei mehreren Seiten (DIN 5008).
+% Steht vor den header-includes, damit eine Notiz es ändern kann.
+\KOMAoptions{pagenumber=footright}
+\renewcommand*{\pagemark}{{\usekomafont{pagenumber}{\pagename\nobreakspace\thepage{} von \pageref*{\thisletter.lastpage}}}}
+\setkomavar{firstfoot}{%
+  \ifnum\getpagerefnumber{\thisletter.lastpage}>1
+    % Auf dieselbe Höhe wie auf den folgenden Seiten
+    \setlength{\dimen0}{\dimexpr 1in+\topmargin+\headheight+\headsep+\textheight+\footskip-\useplength{firstfootvpos}-\ht\strutbox}%
+    \hfill\raisebox{-\dimen0}[\ht\strutbox][0pt]{\pagemark}%
+  \fi}
 $for(header-includes)$
 $header-includes$
 $endfor$
