@@ -105,6 +105,7 @@ export const api = {
 	exportBauen: (pfad: string, format: 'pdf' | 'tex') => ruf<void>(`/api/export/${alsUrl(pfad)}?format=${format}`, 'GET', undefined, { datei: true }),
 	adressbuch: () => ruf<Adressbuch>('/api/addresses', 'GET', undefined, { frist: 8_000 }),
 	absenderSpeichern: (a: Absender) => ruf<Adressbuch>('/api/addresses', 'PUT', a),
+	schriftMerken: (schrift: string | null) => ruf<Adressbuch>('/api/addresses', 'PATCH', { schrift }),
 	adresseNeu: (a: Omit<Adresse, 'id'>) => ruf<Adressbuch>('/api/addresses', 'POST', a),
 	adresseAendern: ({ id, ...a }: Adresse) => ruf<Adressbuch>(`/api/addresses/${id}`, 'PUT', a),
 	adresseLoeschen: (id: string) => ruf<Adressbuch>(`/api/addresses/${id}`, 'DELETE'),

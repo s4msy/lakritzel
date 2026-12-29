@@ -2,7 +2,14 @@
 \usepackage[left=25mm,right=20mm,top=25mm,bottom=30mm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{unicode-math}
+$if(mainfont)$
+\setmainfont[$for(mainfontoptions)$$mainfontoptions$$sep$,$endfor$]{$mainfont$}
+$if(sansfont)$
+\setsansfont[$for(sansfontoptions)$$sansfontoptions$$sep$,$endfor$]{$sansfont$}
+$endif$
+$else$
 \usepackage{lmodern}
+$endif$
 \usepackage[ngerman]{babel}
 \usepackage{csquotes}
 \usepackage{microtype}

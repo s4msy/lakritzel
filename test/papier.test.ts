@@ -34,3 +34,12 @@ test('Der Bogen wächst um ganze Seiten', () => {
 	expect(seiten(brief, 215)).toEqual({ hoehe: 297, enden: [] });
 	expect(seiten(brief, 220).enden).toEqual([240]);
 });
+
+test('Das Blatt zeigt die Schrift der Notiz, sonst die der Vorlage', () => {
+	const f = (kopf: string) => papierVon(`---\n${kopf}\n---\nText`).schrift;
+	expect(papierVon('Text').schrift).toContain('Latin Modern');
+	expect(f('vorlage: bericht')).toContain('Atkinson');
+	expect(f('vorlage: bericht\nschrift: "Liberation Sans"')).toContain('Liberation Sans');
+	expect(f('schrift: gibtsnicht')).toContain('Latin Modern');
+	expect(f('vorlage: fremd')).toBeNull();
+});

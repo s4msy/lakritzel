@@ -58,7 +58,7 @@
 			const pfad = pruefeNotizPfad(`${name.trim().replace(/\.md$/i, '')}.md`);
 			const angaben = brief ? { empfaenger, anrede: anrede.trim() === ANREDE ? '' : anrede } : {};
 			const merken = brief && !offline ? empfaengerMerken(buch.daten, empfaenger, anrede, herkunft) : [];
-			await beiAnlegen(pfad, fuellen(vorlage, { pfad, absender: buch.daten.absender, ...angaben }));
+			await beiAnlegen(pfad, fuellen(vorlage, { pfad, absender: buch.daten.absender, schrift: buch.daten.schrift, ...angaben }));
 			dialog.close();
 			frage.fragen(merken);
 		} catch (e) {

@@ -177,6 +177,8 @@
 	style:--links={papier.mass.links}
 	style:--rechts={papier.mass.rechts}
 	style:--zeile={papier.mass.zeile}
+	style:--schrift={papier.schrift}
+	style:--ueberschrift={papier.ueberschrift}
 	style:--nach-titel={nachTitel ? alsCss(nachTitel) : undefined}
 	bind:this={halter}
 	bind:clientWidth={null, (b) => zoom && (zoom.platz.breite = b ?? 0)}
@@ -530,6 +532,7 @@
 		padding: calc(var(--oben) * var(--mm)) calc(var(--rechts) * var(--mm)) 0 calc(var(--links) * var(--mm));
 		background: var(--color-papier);
 		box-shadow: 0 1px 3px rgb(30 20 10 / 0.3), 0 6px 20px rgb(30 20 10 / 0.15);
+		font-family: var(--schrift, inherit);
 		font-size: calc(var(--z) * 11pt);
 		line-height: var(--zeile);
 		cursor: text;
@@ -598,6 +601,7 @@
 	}
 	.papier :global(.blatt :is(h1, h2, h3, h4, h5, h6)) {
 		margin: 1.64em 0 1.1em;
+		font-family: var(--ueberschrift, inherit);
 		font-size: 1em;
 	}
 	.papier :global(.blatt h1),
@@ -627,6 +631,9 @@
 		line-height: inherit;
 		text-align: center;
 	}
+	.papier .dokumenttitel {
+		font-family: var(--ueberschrift, inherit);
+	}
 	.papier .dokumenttitel,
 	.titelzeile.papier:not(.brief) :global(.blatt > h1:first-child) {
 		font-size: 1.9em;
@@ -641,6 +648,7 @@
 		display: block;
 		margin-top: 0.7em;
 		color: inherit;
+		font-family: var(--schrift, inherit);
 		font-size: calc(var(--z) * 14.35pt);
 		font-weight: 400;
 		line-height: 2;

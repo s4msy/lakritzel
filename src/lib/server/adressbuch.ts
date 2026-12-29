@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { gleicheAnschrift, nameVon, zeilen } from '#lib/adressen.ts';
+import { schriftMit } from '#lib/schriften.ts';
 import type { Absender, Adressbuch, Adresse } from '#lib/typen.ts';
 import { schloss } from './schloss.ts';
 
@@ -49,12 +50,12 @@ export class Adressbuchablage {
 			roh = await readFile(this.#datei, 'utf8');
 		} catch (e) {
 			if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
-			return { absender: null, adressen: [] };
+			return { absender: null, adressen: [], schrift: null };
 		}
 		try {
 			const d = JSON.parse(roh);
 			if (!Array.isArray(d.adressen)) throw new Error('unvollständig');
-			return { absender: d.absender ?? null, adressen: d.adressen };
+			return { absender: d.absender ?? null, adressen: d.adressen, schrift: schriftMit(d.schrift)?.id ?? null };
 		} catch (e) {
 			console.error(`${this.#datei} ist beschädigt:`, (e as Error).message);
 			throw new AdressbuchFehler('Das Adressbuch auf dem Server ist beschädigt (adressbuch.json).');
@@ -84,6 +85,14 @@ export class Adressbuchablage {
 				gruss: zeile(roh.gruss ?? '', 'Der Gruß')
 			};
 			return { ...d, absender: Object.values(absender).some(Boolean) ? absender : null };
+		});
+	}
+
+	schriftMerken(id: unknown): Promise<Adressbuch> {
+		return this.#aendern((d) => {
+			const schrift = typeof id === 'string' ? schriftMit(id) : null;
+			if (id !== null && !schrift) throw new AdressbuchFehler('Diese Schrift gibt es nicht');
+			return { ...d, schrift: schrift?.id ?? null };
 		});
 	}
 

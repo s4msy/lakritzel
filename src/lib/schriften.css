@@ -1,0 +1,260 @@
+/* Schriften für das Blatt, dieselben wie im PDF. Der Browser lädt eine erst, wenn sie gebraucht wird. */
+@font-face {
+	font-family: 'Lakritzel Latin Modern';
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+	src: url('./schriften/blatt-LatinModern-Regular.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Latin Modern';
+	font-weight: 400;
+	font-style: italic;
+	font-display: swap;
+	src: url('./schriften/blatt-LatinModern-Italic.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Latin Modern';
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+	src: url('./schriften/blatt-LatinModern-Bold.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Latin Modern';
+	font-weight: 700;
+	font-style: italic;
+	font-display: swap;
+	src: url('./schriften/blatt-LatinModern-BoldItalic.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Liberation Sans';
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+	src: url('./schriften/blatt-LiberationSans-Regular.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Liberation Sans';
+	font-weight: 400;
+	font-style: italic;
+	font-display: swap;
+	src: url('./schriften/blatt-LiberationSans-Italic.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Liberation Sans';
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+	src: url('./schriften/blatt-LiberationSans-Bold.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Liberation Sans';
+	font-weight: 700;
+	font-style: italic;
+	font-display: swap;
+	src: url('./schriften/blatt-LiberationSans-BoldItalic.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Liberation Serif';
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+	src: url('./schriften/blatt-LiberationSerif-Regular.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Liberation Serif';
+	font-weight: 400;
+	font-style: italic;
+	font-display: swap;
+	src: url('./schriften/blatt-LiberationSerif-Italic.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Liberation Serif';
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+	src: url('./schriften/blatt-LiberationSerif-Bold.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Liberation Serif';
+	font-weight: 700;
+	font-style: italic;
+	font-display: swap;
+	src: url('./schriften/blatt-LiberationSerif-BoldItalic.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Carlito';
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+	src: url('./schriften/blatt-Carlito-Regular.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Carlito';
+	font-weight: 400;
+	font-style: italic;
+	font-display: swap;
+	src: url('./schriften/blatt-Carlito-Italic.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Carlito';
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+	src: url('./schriften/blatt-Carlito-Bold.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Carlito';
+	font-weight: 700;
+	font-style: italic;
+	font-display: swap;
+	src: url('./schriften/blatt-Carlito-BoldItalic.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Caladea';
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+	src: url('./schriften/blatt-Caladea-Regular.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Caladea';
+	font-weight: 400;
+	font-style: italic;
+	font-display: swap;
+	src: url('./schriften/blatt-Caladea-Italic.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Caladea';
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+	src: url('./schriften/blatt-Caladea-Bold.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Caladea';
+	font-weight: 700;
+	font-style: italic;
+	font-display: swap;
+	src: url('./schriften/blatt-Caladea-BoldItalic.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Inter';
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+	src: url('./schriften/blatt-Inter-Regular.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Inter';
+	font-weight: 400;
+	font-style: italic;
+	font-display: swap;
+	src: url('./schriften/blatt-Inter-Italic.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Inter';
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+	src: url('./schriften/blatt-Inter-Bold.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Inter';
+	font-weight: 700;
+	font-style: italic;
+	font-display: swap;
+	src: url('./schriften/blatt-Inter-BoldItalic.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Figtree';
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+	src: url('./schriften/blatt-Figtree-Regular.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Figtree';
+	font-weight: 400;
+	font-style: italic;
+	font-display: swap;
+	src: url('./schriften/blatt-Figtree-Italic.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Figtree';
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+	src: url('./schriften/blatt-Figtree-Bold.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Figtree';
+	font-weight: 700;
+	font-style: italic;
+	font-display: swap;
+	src: url('./schriften/blatt-Figtree-BoldItalic.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Source Serif';
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+	src: url('./schriften/blatt-SourceSerif4-Regular.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Source Serif';
+	font-weight: 400;
+	font-style: italic;
+	font-display: swap;
+	src: url('./schriften/blatt-SourceSerif4-Italic.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Source Serif';
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+	src: url('./schriften/blatt-SourceSerif4-Bold.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Source Serif';
+	font-weight: 700;
+	font-style: italic;
+	font-display: swap;
+	src: url('./schriften/blatt-SourceSerif4-BoldItalic.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Fraunces';
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+	src: url('./schriften/blatt-Fraunces-Regular.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Fraunces';
+	font-weight: 400;
+	font-style: italic;
+	font-display: swap;
+	src: url('./schriften/blatt-Fraunces-Italic.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Fraunces';
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+	src: url('./schriften/blatt-Fraunces-Bold.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Lakritzel Fraunces';
+	font-weight: 700;
+	font-style: italic;
+	font-display: swap;
+	src: url('./schriften/blatt-Fraunces-BoldItalic.woff2') format('woff2');
+}
+/* Nur für Überschriften */
+@font-face {
+	font-family: 'Lakritzel Latin Modern Sans';
+	font-weight: 700;
+	font-display: swap;
+	src: url('./schriften/blatt-LatinModernSans-Bold.woff2') format('woff2');
+}

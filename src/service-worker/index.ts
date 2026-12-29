@@ -19,6 +19,8 @@ const eingang = new Eingang();
 
 const ordentlich = (p: string) => (p.startsWith('/') ? p : `/${p}`);
 const feste = immutable.map((d) => ordentlich(d.path));
+/** Schriften fürs Blatt. Zusammen sind sie groß, deshalb kommt jede erst aufs Gerät, wenn eine Notiz sie zeigt. */
+const fuersBlatt = (p: string) => /\/blatt-[^/]+\.woff2$/.test(p);
 const uebrige = assets.map((d) => ordentlich(d.path));
 
 async function programmLaden() {
@@ -30,7 +32,7 @@ async function programmLaden() {
 		...noetig.map(async (p) => {
 			const da = await caches.match(p);
 			if (da) await c.put(p, da);
-			else await c.add(p);
+			else if (!fuersBlatt(p)) await c.add(p);
 		}),
 		...uebrige.map((p) => c.add(new Request(p, { cache: 'no-cache' })))
 	]);
@@ -65,6 +67,14 @@ async function seite(anfrage: Request, pfad: string): Promise<Response> {
 	const r = await Promise.race([netz.catch(() => null), spaet]);
 	if (r && ![502, 503, 504].includes(r.status)) return r;
 	return (await ausLager(pfad)) ?? netz;
+}
+
+async function blattschrift(anfrage: Request, pfad: string): Promise<Response> {
+	const da = await ausLager(pfad);
+	if (da) return da;
+	const r = await fetch(anfrage);
+	if (r.ok) await (await caches.open(PROGRAMM)).put(pfad, r.clone()).catch(() => {});
+	return r;
 }
 
 /** Ein geteiltes Foto, das der Server noch nicht hat */
@@ -129,6 +139,8 @@ self.addEventListener('fetch', (e) => {
 		e.respondWith(fetch(request).catch(async () => (await ausLager(pathname)) ?? Response.error()));
 	} else if (pathname.startsWith('/files/')) {
 		e.respondWith(bild(request));
+	} else if (fuersBlatt(pathname)) {
+		e.respondWith(blattschrift(request, pathname));
 	} else if (feste.includes(pathname) || pathname.startsWith('/_app/immutable/') || uebrige.includes(pathname)) {
 		e.respondWith(ausLager(pathname).then((da) => da ?? fetch(request)));
 	}

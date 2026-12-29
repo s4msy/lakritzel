@@ -1,5 +1,6 @@
 import { ANREDE, GRUSS } from './adressen.ts';
-import { ANGABEN, ersteZeileIstTitel, feldwerte, istPraesentation, vorlageVon } from './kopfbereich.ts';
+import { ANGABEN, ersteZeileIstTitel, feldwerte, istPraesentation, schriftVon, vorlageVon } from './kopfbereich.ts';
+import { schriftDerVorlage, schriftMit, ueberschriftVon } from './schriften.ts';
 import type { VorlagenFeld } from './typen.ts';
 import { langesDatum } from './zeit.ts';
 
@@ -51,6 +52,10 @@ export interface Papier {
 	titel: string;
 	zeilen: string[];
 	brief: Brief | null;
+	/** `font-family` wie im PDF. Null: Eine installierte Vorlage bringt ihre eigene mit, dann bleibt die der Oberfläche. */
+	schrift: string | null;
+	/** Nur gesetzt, wenn Überschriften eine andere haben */
+	ueberschrift: string | null;
 }
 
 
@@ -59,13 +64,16 @@ export function papierVon(text: string): Papier {
 	const vorlage = vorlageVon(text);
 	const kopf = feldwerte(text, ANGABEN);
 	const titelzeile = ersteZeileIstTitel(text);
+	const schrift = schriftMit(schriftVon(text)) ?? schriftDerVorlage(vorlage);
 	const papier: Papier = {
 		mass: MASSE[vorlage] ?? STANDARD,
 		titelzeile,
 		titelfest: titelzeile && !istPraesentation(text),
 		titel: String(kopf?.title ?? ''),
 		zeilen: [kopf?.author, kopf?.date].filter(Boolean).map(String),
-		brief: null
+		brief: null,
+		schrift: schrift?.familie ?? null,
+		ueberschrift: ueberschriftVon(vorlage, schrift)
 	};
 	const roh = vorlage === 'din-brief' ? feldwerte(text, BRIEF) : null;
 	if (roh) {

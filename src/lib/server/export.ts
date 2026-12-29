@@ -1,7 +1,8 @@
-import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
-import { ersteZeileIstTitel, vorlageVon } from '#lib/kopfbereich.ts';
+import { eigenerMainfont, ersteZeileIstTitel, schriftVon, vorlageVon } from '#lib/kopfbereich.ts';
+import { schriftDerVorlage, schriftMit } from '#lib/schriften.ts';
 import type { ExportStatus } from '#lib/typen.ts';
 import { hash, type Ablage } from './ablage.ts';
 import { einbindungen, type Einbindung } from './einbindungen.ts';
@@ -27,6 +28,17 @@ interface Ergebnis {
 
 export class ExportFehler extends Error {}
 
+/** Was der Satzdienst für die Schrift der Notiz braucht */
+interface Satzschrift {
+	stand: string;
+	vorgaben: Record<string, unknown>;
+	dateien: { pfad: string; quelle: string }[];
+	hinweise: string[];
+}
+
+/** Zeichen, die einer Schrift fehlen, kommen aus diesen beiden. Der Satzdienst bringt sie mit. */
+const ERSATZ = '\\directlua{luaotfload.add_fallback("lakritzelersatz",{"file:lmroman10-regular.otf:mode=node;","file:DejaVuSans.ttf:mode=node;"})}\n';
+
 /** Zieht die Fehlerzeilen aus dem TeX-Protokoll. */
 export function texFehler(log: string): string | null {
 	const zeilen = log.split('\n');
@@ -47,19 +59,51 @@ export class Exporter {
 	readonly #ablage: Ablage;
 	readonly #vorlagen: Vorlagen;
 	readonly #ordner: string;
+	readonly #schriften: string;
 	readonly #socket: string;
 	readonly #reihe = schloss();
 	readonly #laufend = new Map<string, Promise<Ergebnis>>();
 
-	constructor(ablage: Ablage, vorlagen: Vorlagen, ordner: string, socket: string) {
+	constructor(ablage: Ablage, vorlagen: Vorlagen, ordner: string, socket: string, schriften: string) {
 		this.#ablage = ablage;
 		this.#vorlagen = vorlagen;
 		this.#ordner = ordner;
 		this.#socket = socket;
+		this.#schriften = schriften;
 	}
 
 	#ziel(rel: string) {
 		return path.join(this.#ordner, hash(rel).slice(0, 32));
+	}
+
+	/** Null: Es bleibt bei der Schrift der Vorlage. */
+	async #schrift(inhalt: string, id: string, vorlage: SatzVorlage): Promise<Satzschrift | null> {
+		const wahl = schriftVon(inhalt);
+		if (!wahl || eigenerMainfont(inhalt)) return null;
+		const leer: Satzschrift = { stand: '', vorgaben: {}, dateien: [], hinweise: [] };
+		const s = schriftMit(wahl);
+		if (!s) return { ...leer, hinweise: [`Die Schrift „${wahl}“ gibt es hier nicht. Das PDF hat die Schrift der Vorlage.`] };
+		if (s === schriftDerVorlage(id)) return null;
+		const haupt = vorlage.dateien.find((d) => d.pfad === vorlage.haupt);
+		if (haupt && !(await readFile(haupt.quelle, 'utf8')).includes('$mainfont$')) {
+			return { ...leer, hinweise: ['Diese Vorlage legt ihre Schrift selbst fest, die gewählte wirkt nur auf dem Blatt.'] };
+		}
+		// Die LaTeX-Schrift liegt dem Satzdienst schon vor. Leere Optionen verdrängen die der Vorlage.
+		if (!s.datei) return { ...leer, vorgaben: { mainfont: 'Latin Modern Roman', mainfontoptions: [], sansfont: 'Latin Modern Sans', sansfontoptions: [] } };
+		const ordner = path.join(this.#schriften, s.id);
+		const namen = (await readdir(ordner)).filter((n) => /\.(?:ttf|otf)$/.test(n)).sort();
+		const staende = await Promise.all(namen.map(async (n) => `${n}:${(await stat(path.join(ordner, n))).size}`));
+		const optionen = ['Extension=.ttf', 'UprightFont=*-Regular', 'BoldFont=*-Bold', 'ItalicFont=*-Italic', 'BoldItalicFont=*-BoldItalic', '`RawFeature={fallback=lakritzelersatz}`{=latex}'];
+		return {
+			stand: staende.join('|'),
+			vorgaben: {
+				mainfont: s.datei, mainfontoptions: optionen,
+				// Überschriften stehen in manchen Klassen in der serifenlosen Schrift.
+				sansfont: s.datei, sansfontoptions: optionen
+			},
+			dateien: namen.map((n) => ({ pfad: n, quelle: path.join(ordner, n) })),
+			hinweise: []
+		};
 	}
 
 	/** Inhalt und eingebundene Dateien bestimmen, ob ein Export noch gilt. */
@@ -68,8 +112,9 @@ export class Exporter {
 		const id = vorlageVon(inhalt);
 		const vorlage = await this.#vorlagen.fuerSatz(id);
 		if (!vorlage) throw new ExportFehler(`Die Vorlage „${id}“ ist nicht installiert`);
-		const schluessel = hash([String(STAND), inhalt, vorlage.stand, ...dateien.map((d) => `${d.pfad}:${d.stand}`)].join('\0'));
-		return { schluessel, dateien, vorlage };
+		const schrift = await this.#schrift(inhalt, id, vorlage);
+		const schluessel = hash([String(STAND), inhalt, vorlage.stand, ...(schrift ? [schrift.stand] : []), ...dateien.map((d) => `${d.pfad}:${d.stand}`)].join('\0'));
+		return { schluessel, dateien, vorlage, schrift };
 	}
 
 	async #vorhanden(rel: string): Promise<Ergebnis | null> {
@@ -98,7 +143,7 @@ export class Exporter {
 		await rm(this.#ziel(rel), { recursive: true, force: true });
 	}
 
-	/** Liefert die fertige Datei (TeX mit Diagrammen als ZIP) und baut sie vorher, falls sie fehlt oder veraltet ist. */
+	/** Liefert die fertige Datei (TeX mit Diagrammen oder Schriften als ZIP) und baut sie vorher, falls sie fehlt oder veraltet ist. */
 	async holen(rel: string, art: 'pdf' | 'tex'): Promise<string> {
 		const e = await this.bauen(rel);
 		if (art === 'pdf' && !e.pdf) throw new ExportFehler(e.meldung ?? 'LaTeX hat kein PDF erzeugt');
@@ -113,26 +158,30 @@ export class Exporter {
 
 	async bauen(rel: string): Promise<Ergebnis> {
 		const { inhalt } = await this.#ablage.lesen(rel);
-		const { schluessel, dateien, vorlage } = await this.#stand(rel, inhalt);
+		const { schluessel, dateien, vorlage, schrift } = await this.#stand(rel, inhalt);
 		const id = `${rel}\0${schluessel}`;
 		const laeuft = this.#laufend.get(id);
 		if (laeuft) return laeuft;
 		const da = await this.#vorhanden(rel);
 		if (da?.schluessel === schluessel) return da;
-		const lauf = this.#reihe(() => this.#erzeugen(rel, inhalt, schluessel, dateien, vorlage)).finally(() => this.#laufend.delete(id));
+		const lauf = this.#reihe(() => this.#erzeugen(rel, inhalt, schluessel, dateien, vorlage, schrift)).finally(() => this.#laufend.delete(id));
 		this.#laufend.set(id, lauf);
 		return lauf;
 	}
 
-	async #erzeugen(rel: string, inhalt: string, schluessel: string, dateien: Einbindung[], vorlage: SatzVorlage): Promise<Ergebnis> {
+	async #erzeugen(rel: string, inhalt: string, schluessel: string, dateien: Einbindung[], vorlage: SatzVorlage, schrift: Satzschrift | null): Promise<Ergebnis> {
+		// Eine Datei der Vorlage mit demselben Namen ginge vor.
+		const belegt = new Set(vorlage.dateien.map((d) => d.pfad));
+		const schriften = await einpacken((schrift?.dateien ?? []).filter((d) => !belegt.has(d.pfad)));
 		const satz = await setze(this.#socket, {
 			markdown: inhalt,
 			format: FORMAT,
-			vorgaben: { ...VORGABEN, ...vorlage.vorgaben },
+			vorgaben: { ...VORGABEN, ...vorlage.vorgaben, ...schrift?.vorgaben },
+			...(schrift?.dateien.length && { vorspann: ERSATZ }),
 			anheben: ersteZeileIstTitel(inhalt),
 			ordner: path.posix.dirname(rel),
 			dateien: await einpacken(dateien),
-			vorlage: { haupt: vorlage.haupt, dateien: await einpacken(vorlage.dateien) }
+			vorlage: { haupt: vorlage.haupt, dateien: [...(await einpacken(vorlage.dateien)), ...schriften] }
 		}).catch((e) => {
 			// Nicht als Ergebnis ablegen: Beim nächsten Versuch kann der Dienst wieder da sein.
 			if (e instanceof SatzFehler) throw new ExportFehler(e.message);
@@ -143,17 +192,18 @@ export class Exporter {
 			satz.tex === null
 				? ende.slice(0, 2000) || 'Pandoc ist fehlgeschlagen'
 				: (texFehler(satz.log) ?? (satz.pdf ? null : ende.slice(-1500) || 'LaTeX ist fehlgeschlagen'));
-		const meldung = [...satz.hinweise, ...(problem ? [problem] : [])].join('\n').slice(0, 4000) || null;
+		const meldung = [...(schrift?.hinweise ?? []), ...satz.hinweise, ...(problem ? [problem] : [])].join('\n').slice(0, 4000) || null;
+		const beilagen = [...satz.diagramme, ...schriften];
 		const ergebnis: Ergebnis = { schluessel, pdf: satz.pdf !== null, meldung };
 		await this.#ablegen(this.#ziel(rel), {
 			'notiz.tex': satz.tex,
-			// Mit Diagrammen besteht das TeX aus mehreren Dateien.
+			// Mit Diagrammen oder einer mitgelieferten Schrift besteht das TeX aus mehreren Dateien.
 			'notiz.zip':
-				satz.tex === null || !satz.diagramme.length
+				satz.tex === null || !beilagen.length
 					? null
 					: Buffer.from(zipSync(Object.fromEntries([
 							['notiz.tex', strToU8(satz.tex)],
-							...satz.diagramme.map((d) => [d.pfad, new Uint8Array(Buffer.from(d.inhalt, 'base64'))])
+							...beilagen.map((d) => [d.pfad, new Uint8Array(Buffer.from(d.inhalt, 'base64'))])
 						]))),
 			'notiz.pdf': satz.pdf === null ? null : Buffer.from(satz.pdf, 'base64'),
 			'status.json': JSON.stringify(ergebnis)

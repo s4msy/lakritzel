@@ -42,7 +42,7 @@ Das alte Volume bleibt als Sicherung liegen, bis du es mit `docker volume rm` l�
 - **PDF und TeX:** entstehen erst beim Klick, das dauert meist wenige Sekunden. „PDF ✓“ heißt: Das letzte PDF ist noch aktuell und öffnet sich sofort.
 - **Anmeldung:** Nach fünf falschen Passwörtern muss dieser Absender 30 Sekunden warten, danach jedes Mal doppelt so lange, höchstens 15 Minuten. Andere Absender betrifft das nicht. Fehlversuche stehen mit Adresse im Protokoll (`docker compose logs lakritzel`).
 - **Nachfragen beim Server:** alle 8 Sekunden, solange sich etwas tut, sonst jede Minute. Beim Zurückkehren in den Tab sofort.
-- **Diagramme:** Mermaid kommt als Vektorgrafik ins PDF, gezeichnet mit derselben Mermaid-Version wie im Editor. Enthält ein Diagramm einen Fehler, steht sein Quelltext im PDF und eine Meldung sagt, warum. „TeX“ liefert bei Notizen mit Diagrammen ein ZIP.
+- **Diagramme:** Mermaid kommt als Vektorgrafik ins PDF, gezeichnet mit derselben Mermaid-Version wie im Editor. Enthält ein Diagramm einen Fehler, steht sein Quelltext im PDF und eine Meldung sagt, warum. „TeX“ liefert bei Notizen mit Diagrammen oder eigener Schriftwahl ein ZIP.
 - **Satzdienst:** Pandoc, LaTeX und ein Chromium für Diagramme laufen im eigenen Container `lakritzel-satz`, ohne Netz, ohne `.env` und ohne Zugriff auf die Notizen. Er bekommt nur die Notiz und die Dateien, die sie einbindet: Bilder (PNG, JPG, PDF), `.tex`, `.sty`, `.cls`, `.bib`, `.csv`, `.lua` und Schriften, jeweils aus dem Repo.
 - **Daten:** Volume `lakritzel_daten`, darin `notizen/` (Git-Arbeitskopie), `freigaben/` (Links und Vorschläge von Gästen), `anmeldung/` (Passkeys und zweiter Faktor, nicht weitergeben), `adressbuch/` (Empfänger und dein Absender) und `export/` (jederzeit neu erzeugbar).
 
@@ -97,7 +97,7 @@ Bilder kommen über den Bild-Knopf, per Ziehen oder mit Strg+V in die Notiz. Sie
 
 Kritzeln zeigt die Notiz auf einem A4-Blatt. Rechts in der Werkzeugleiste stellst du die Größe ein: Seitenansicht (ganze Seite), Volle Breite, 50 bis 200 % oder „Ohne Blatt“ für fließenden Text. 100 % entspricht der gedruckten Größe. Am Handy beginnt es ohne Blatt, weil die Schrift sonst zu klein wäre. Jedes Gerät merkt sich seine Wahl, für „Kritzeln“ und „Beides“ getrennt. Beim DIN-Brief stehen Absender, Anschrift, Datum, Anrede und Gruß an ihrem Platz auf dem Blatt, ein Klick darauf öffnet das Formular.
 
-Ränder, Schriftgröße und Zeilenabstand sind den mitgelieferten Vorlagen nachgemessen (`src/lib/papier.ts`). Die gestrichelte Linie „Seitenende“ bleibt trotzdem eine Schätzung, denn umbrochen wird erst beim Setzen: LaTeX nutzt eine andere Schrift, trennt Silben und schiebt Bilder und Tabellen. Titelseite und Inhaltsverzeichnis zeigt das Blatt nicht, eigene Angaben wie `geometry` oder `fontsize` und installierte Vorlagen erscheinen mit den Maßen von „Standard“. Verbindlich ist das PDF.
+Ränder, Schriftgröße und Zeilenabstand sind den mitgelieferten Vorlagen nachgemessen (`src/lib/papier.ts`). Die gestrichelte Linie „Seitenende“ bleibt trotzdem eine Schätzung, denn umbrochen wird erst beim Setzen: LaTeX trennt Silben und schiebt Bilder und Tabellen. Titelseite und Inhaltsverzeichnis zeigt das Blatt nicht, eigene Angaben wie `geometry` oder `fontsize` und installierte Vorlagen erscheinen mit den Maßen von „Standard“. Verbindlich ist das PDF.
 
 Titel, Autor und Datum trägst du über „Titel und Autor“ in der Werkzeugleiste ein. Sie stehen im Kopfbereich, die PDF-Vorlagen benutzen dieselben Angaben.
 
@@ -234,6 +234,30 @@ Es genügt eine gewöhnliche Pandoc-Vorlage mit genau einer `.latex`-Datei. Mit 
 
 Die Felder kommen in der Vorlage als `$kurs$` an. `vorlage.latex` ist die Pandoc-Vorlage. Fehlt sie, gilt Pandocs eigene mit den `vorgaben`. Klassen, Schriften und Logos dürfen daneben liegen, `vorschau.png` ist das Bild in der Auswahl. Pakete müssen in TeX Live enthalten sein, das der Satzdienst mitbringt.
 
+## Schriften
+
+Unter „Vorlage“ steht auch die Auswahl der Schrift. Sie gilt für die ganze Notiz, im PDF und auf dem Blatt. Ohne eigene Wahl bleibt es bei der Schrift der Vorlage: die LaTeX-Schrift bei Standard und DIN-Brief, Atkinson Hyperlegible beim Bericht.
+
+| Schrift | Im Kopfbereich | Vergleichbar mit |
+|---|---|---|
+| LaTeX-Schrift (Latin Modern) | `schrift: latin-modern` | |
+| Atkinson Hyperlegible | `schrift: atkinson` | |
+| Liberation Sans | `schrift: liberation-sans` | Arial |
+| Liberation Serif | `schrift: liberation-serif` | Times New Roman |
+| Carlito | `schrift: carlito` | Calibri |
+| Caladea | `schrift: caladea` | Cambria |
+| Inter, Figtree | `schrift: inter`, `schrift: figtree` | |
+| Source Serif, Fraunces | `schrift: source-serif`, `schrift: fraunces` | |
+
+- **Für neue Notizen:** „Auch für neue Notizen verwenden“ merkt sich die Schrift. „Neu“ trägt sie dann ein, außer die Textvorlage nennt selbst eine. Den Haken wieder entfernen setzt das zurück.
+- **Unverändert** bleiben Formeln, Code, Diagramme, Folien und die Ansicht „Ohne Blatt“.
+- **Fehlende Zeichen** wie → oder ✓ kommen im PDF aus der LaTeX-Schrift oder DejaVu Sans.
+- **Installierte Vorlagen** übernehmen die Schrift, wenn sie Pandocs `$mainfont$` kennen. Sonst sagt eine Meldung Bescheid.
+- **Ohne Netz** zeigt das Blatt jede Schrift, die auf diesem Gerät schon einmal zu sehen war.
+- Wer `mainfont` selbst in den Kopfbereich schreibt, übergeht die Auswahl.
+
+Alle Schriften sind frei. Die Dateien für das PDF liegen samt Lizenz in `schriften/`, dieselben für den Browser in `src/lib/schriften/`.
+
 ## Präsentieren
 
 „Präsentation“ in der Werkzeugleiste macht eine Notiz zur Präsentation, ein zweiter Klick nimmt das zurück. Dahinter steht `type: slide` im Kopfbereich, Folien aus HedgeDoc haben den Eintrag schon. Nur bei solchen Notizen erscheinen „Präsentieren“ und „Folien-PDF“.
@@ -261,7 +285,7 @@ Folien aus HedgeDoc laufen weiter:
 ## Grenzen dieser Version
 
 - Bilder, die nur verlinkt sind (`https://…`), kommen nicht ins PDF. Selbst ins Repo gelegte SVG- und WebP-Dateien ebenso wenig.
-- Tabellen: keine verbundenen Zellen und keine Absätze in Zellen, das kennt Markdown nicht. Ebenso fehlen Schriftart, Schriftgröße, Farbe und Unterstreichen.
+- Tabellen: keine verbundenen Zellen und keine Absätze in Zellen, das kennt Markdown nicht. Ebenso fehlen Schriftwechsel mitten im Text, Schriftgröße, Farbe und Unterstreichen.
 - Kein PMD-Export.
 - Ein Konto. Andere schreiben als Gast über einen Link mit.
 

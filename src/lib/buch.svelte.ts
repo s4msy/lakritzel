@@ -7,11 +7,11 @@ const MERKER = 'adressbuch';
 function gemerkt(): Adressbuch {
 	try {
 		const d = JSON.parse(localStorage.getItem(MERKER) ?? '');
-		if (Array.isArray(d.adressen)) return d;
+		if (Array.isArray(d.adressen)) return { ...d, schrift: d.schrift ?? null };
 	} catch {
 		// noch nie geladen
 	}
-	return { absender: null, adressen: [] };
+	return { absender: null, adressen: [], schrift: null };
 }
 
 /** Das Adressbuch auf diesem Gerät. Ohne Netz gilt der letzte Stand, ändern lässt es sich nur auf dem Server. */
@@ -35,6 +35,7 @@ class Buch {
 		}
 	}
 
+	schrift = async (id: string | null) => this.#setze(await api.schriftMerken(id));
 	absender = async (a: Absender) => this.#setze(await api.absenderSpeichern(a));
 	dazu = async (a: Omit<Adresse, 'id'>) => this.#setze(await api.adresseNeu(a));
 	aendern = async (a: Adresse) => this.#setze(await api.adresseAendern(a));
@@ -47,7 +48,7 @@ class Buch {
 	/** Beim Abmelden bleiben keine Adressen auf dem Gerät. */
 	vergessen() {
 		localStorage.removeItem(MERKER);
-		this.daten = { absender: null, adressen: [] };
+		this.daten = { absender: null, adressen: [], schrift: null };
 	}
 }
 

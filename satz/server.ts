@@ -18,6 +18,8 @@ export interface Auftrag {
 	/** Pandoc-Eingabeformat samt Erweiterungen */
 	format: string;
 	vorgaben: Record<string, unknown>;
+	/** TeX, das noch vor der Dokumentklasse steht */
+	vorspann?: string;
 	/** Überschriften eine Ebene anheben, die H1 wird zum Titel */
 	anheben: boolean;
 	/** Ordner der Notiz, relativ zur Ablage. Hier läuft LaTeX, damit relative Pfade stimmen. */
@@ -172,7 +174,9 @@ export async function setzen(a: Auftrag): Promise<Satz> {
 		);
 		if (pandoc.code !== 0) return { tex: null, pdf: null, log: pandoc.ausgabe, diagramme: [], hinweise };
 
-		const tex = await readFile(path.join(cwd, `${NAME}.tex`), 'utf8');
+		const datei = path.join(cwd, `${NAME}.tex`);
+		const tex = (a.vorspann ?? '') + (await readFile(datei, 'utf8'));
+		if (a.vorspann) await writeFile(datei, tex);
 		const lauf = await starte(
 			'latexmk',
 			['-norc', '-lualatex', '-f', '-interaction=nonstopmode', '-file-line-error', '-no-shell-escape', `${NAME}.tex`],

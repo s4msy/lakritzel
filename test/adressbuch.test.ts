@@ -16,7 +16,7 @@ beforeEach(async () => {
 });
 
 test('Anlegen, ändern und löschen, sortiert nach Namen und nur für den Besitzer lesbar', async () => {
-	expect(await ablage.lesen()).toEqual({ absender: null, adressen: [] });
+	expect(await ablage.lesen()).toEqual({ absender: null, adressen: [], schrift: null });
 	await ablage.dazu({ anschrift: ' Zoo \n\n Weg 9 ', anrede: '' });
 	const { adressen } = await ablage.dazu({ anschrift: MUELLER, anrede: 'Hallo,' });
 	expect(adressen.map((a) => a.anschrift)).toEqual([MUELLER, 'Zoo\nWeg 9']);
@@ -46,7 +46,7 @@ test('Unbrauchbares wird abgelehnt, eine kaputte Datei nie überschrieben', asyn
 
 test('Gefragt wird nur bei Angaben, die das Adressbuch noch nicht kennt', () => {
 	const da = { id: 'm', anschrift: MUELLER, anrede: 'Hallo,' };
-	const buch = { absender: ICH, adressen: [da] };
+	const buch = { absender: ICH, adressen: [da], schrift: null };
 	expect(kurz(da)).toBe('Firma Müller, 12345 Ort');
 	expect(empfaengerMerken(buch, '', '', null)).toEqual([]);
 	expect(empfaengerMerken(buch, ` ${MUELLER}\n`, 'Anders,', null)).toEqual([]);
@@ -58,4 +58,13 @@ test('Gefragt wird nur bei Angaben, die das Adressbuch noch nicht kennt', () => 
 	expect(absenderMerken(buch, ICH)).toEqual([]);
 	expect(absenderMerken(buch, { ...ICH, anschrift: '' })).toEqual([]);
 	expect(absenderMerken(buch, { ...ICH, telefon: '123', ort: '' })).toEqual([{ art: 'absender', absender: { ...ICH, telefon: '123' } }]);
+});
+
+test('Die Schrift für neue Notizen bleibt gemerkt, unbekannte werden abgelehnt', async () => {
+	await ablage.absenderSetzen(ICH);
+	expect((await ablage.schriftMerken('inter')).schrift).toBe('inter');
+	await ablage.dazu({ anschrift: MUELLER });
+	expect(await ablage.lesen()).toMatchObject({ schrift: 'inter', absender: ICH });
+	await expect(ablage.schriftMerken('../etc')).rejects.toThrow(AdressbuchFehler);
+	expect((await ablage.schriftMerken(null)).schrift).toBeNull();
 });

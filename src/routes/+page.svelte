@@ -973,7 +973,7 @@
 						{@render aktion('praesentieren', 'Präsentieren', 'Als Folien in einem neuen Tab zeigen', () => praesentieren('praesentation'))}
 						{@render aktion('drucken', 'Folien-PDF', 'Folien über den Browser als PDF speichern', () => praesentieren('praesentation/druck'))}
 					{/if}
-					{@render aktion('vorlage', 'Vorlage', offline ? NUR_ONLINE : 'Aussehen des PDFs wählen', () => vorlagen?.oeffnen(text), offline)}
+					{@render aktion('vorlage', 'Vorlage', offline ? NUR_ONLINE : 'Vorlage und Schrift wählen', () => vorlagen?.oeffnen(text), offline)}
 					{@render aktion(
 						'pdf',
 						pdfLaeuft || pdf?.zustand === 'laeuft' ? 'PDF …' : pdf?.zustand === 'fertig' ? 'PDF ✓' : 'PDF',

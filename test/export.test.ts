@@ -8,6 +8,7 @@ import { Ablage } from '#lib/server/ablage.ts';
 import { einbindungen } from '#lib/server/einbindungen.ts';
 import { Vorlagen } from '#lib/server/vorlagen.ts';
 import { ersteZeileIstTitel } from '#lib/kopfbereich.ts';
+import { schriftDerVorlage, SCHRIFTEN } from '#lib/schriften.ts';
 import { Exporter, ExportFehler } from '#lib/server/export.ts';
 
 let ablage: Ablage;
@@ -30,7 +31,7 @@ beforeAll(async () => {
 		stdio: ['ignore', 'pipe', 'inherit']
 	});
 	await new Promise((ok) => dienst.stdout!.once('data', ok));
-	exporter = new Exporter(ablage, vorlagen, path.join(basis, 'export'), socket);
+	exporter = new Exporter(ablage, vorlagen, path.join(basis, 'export'), socket, path.resolve('schriften'));
 });
 afterAll(() => void dienst?.kill());
 
@@ -163,7 +164,7 @@ test('Nur genannte Dateien erlaubter Art gehen an den Satzdienst', async () => {
 
 test('Ohne Satzdienst kommt eine klare Meldung und später klappt es wieder', async () => {
 	await ablage.speichern('aus.md', 'Text', null);
-	const ohne = new Exporter(ablage, vorlagen, mkdtempSync(path.join(tmpdir(), 'ohne-')), '/gibt/es/nicht.sock');
+	const ohne = new Exporter(ablage, vorlagen, mkdtempSync(path.join(tmpdir(), 'ohne-')), '/gibt/es/nicht.sock', 'schriften');
 	await expect(ohne.holen('aus.md', 'pdf')).rejects.toThrow('LaTeX-Dienst läuft nicht');
 	expect((await ohne.status('aus.md')).zustand).toBe('fehlt');
 });
@@ -173,3 +174,29 @@ test('Links zu anderen Notizen stehen im PDF als Text, andere bleiben Links', as
 	const tex = readFileSync(await exporter.holen('verweise.md', 'tex'), 'utf8');
 	expect(tex).toMatch(/Siehe Angebot Müller, Teil und\s+\\href\{https:\/\/example\.org\/readme\.md\}\{Web\}/);
 });
+
+test.each(['standard', 'bericht', 'din-brief'])('Jede Schrift kommt ins PDF, fehlende Zeichen aus dem Ersatz: %s', async (v) => {
+	const inhalt = '# Größe\n\n## Übersicht\n\nText **fett** *kursiv* ***beides*** „Zitat“ – 5 € → ✓ π ≈ 3 und $a^2$, `code`.\n';
+	for (const s of SCHRIFTEN.filter((s) => s !== schriftDerVorlage(v))) {
+		const n = `s-${v}-${s.id}.md`;
+		await ablage.speichern(n, `---\nvorlage: ${v}\nschrift: ${s.id}\n---\n${inhalt}`, null);
+		const pdf = await exporter.holen(n, 'pdf');
+		if (s.datei) expect(await exporter.status(n), n).toEqual({ zustand: 'fertig', meldung: null });
+		const drin = execFileSync('pdffonts', [pdf]).toString();
+		const name = s.datei ? s.datei.replace('4', '') : 'LMRoman';
+		for (const art of s.datei ? ['Regular', 'Bold', 'Italic', 'BoldItalic'] : ['']) expect(drin.replace(/[- ]/g, ''), `${n} ${art}`).toMatch(new RegExp(`${name}[^\\n]*${art === 'Regular' ? '' : art}`));
+		if (s.datei) for (const t of ['Größe', 'Übersicht', '→', '✓', 'π']) expect(pdfText(pdf), n).toContain(t);
+	}
+	const dateien = unzipSync(readFileSync(await exporter.holen(`s-${v}-inter.md`, 'tex')));
+	expect(Object.keys(dateien)).toContain('Inter-BoldItalic.ttf');
+}, 600_000);
+
+test('Unbekannte Schrift stört das PDF nicht, eigener mainfont geht vor', async () => {
+	await ablage.speichern('u.md', '---\nschrift: Comic Sans\n---\nText', null);
+	await exporter.holen('u.md', 'pdf');
+	expect((await exporter.status('u.md')).meldung).toContain('„comic sans“ gibt es hier nicht');
+	await ablage.speichern('m.md', '---\nschrift: inter\nmainfont: DejaVu Sans\n---\nText', null);
+	const drin = execFileSync('pdffonts', [await exporter.holen('m.md', 'pdf')]).toString();
+	expect(drin).toContain('DejaVuSans');
+	expect(drin).not.toContain('Inter');
+}, 120_000);

@@ -65,3 +65,13 @@ test('Wer eine Vorlage anlegt, behält die Platzhalter', () => {
 	expect(fuellen(PROTOKOLL, { pfad: 'Textvorlagen/Verein.md', absender: ICH })).toBe(PROTOKOLL.text);
 	expect(fuellen(LEER, { pfad: 'Textvorlagen/Rezept.md', absender: ICH })).toBe('# Rezept\n\n');
 });
+
+test('Die gemerkte Schrift steht in neuen Notizen, außer wo die Vorlage sie schon hat oder eine andere nennt', () => {
+	const mit = (text: string, schrift: string | null, pfad = 'A.md') => fuellen({ name: 'x', text }, { pfad, absender: null, schrift });
+	expect(mit('# {{titel}}\n', 'inter')).toBe('---\nschrift: inter\n---\n\n# A\n');
+	expect(mit('Text\n', 'latin-modern')).toBe('Text\n');
+	expect(mit('Text\n', null)).toBe('Text\n');
+	expect(mit('---\nschrift: figtree\n---\nText\n', 'inter')).toBe('---\nschrift: figtree\n---\nText\n');
+	expect(mit('---\nvorlage: din-brief\n---\nText\n', 'inter')).toContain('schrift: inter');
+	expect(mit('Text\n', 'inter', 'Textvorlagen/A.md')).toBe('Text\n');
+});

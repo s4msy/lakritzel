@@ -2,7 +2,8 @@
 	import { absenderMerken, empfaengerMerken } from '#lib/adressen.ts';
 	import { api } from '#lib/api.ts';
 	import { buch } from '#lib/buch.svelte.ts';
-	import { feldwerte, kopfSetzen, vorlageVon, type Feldwert } from '#lib/kopfbereich.ts';
+	import { feldwerte, kopfSetzen, schriftSetzen, schriftVon, vorlageVon, type Feldwert } from '#lib/kopfbereich.ts';
+	import { GRUPPEN, schriftDerVorlage, schriftMit, SCHRIFTEN } from '#lib/schriften.ts';
 	import type { Adresse, Vorlage } from '#lib/typen.ts';
 	import Adressbuch from './Adressbuch.svelte';
 	import Adressfrage from './Adressfrage.svelte';
@@ -16,6 +17,9 @@
 	let text = '';
 	let gewaehlt = $state('standard');
 	let werte = $state<Record<string, Feldwert>>({});
+	/** Null: die Schrift der Vorlage */
+	let schrift = $state<string | null>(null);
+	let schriftMerken = $state(false);
 	let kaputt = $state(false);
 	let fehlt = $state<string | null>(null);
 	let adresse = $state('');
@@ -29,6 +33,14 @@
 	let herkunft: string | null = null;
 
 	const vorlage = $derived(liste.find((v) => v.id === gewaehlt));
+	const vorgabe = $derived(schriftDerVorlage(gewaehlt));
+	const schriftart = $derived(schriftMit(schrift) ?? vorgabe);
+	const gemerkt = $derived(schriftart !== null && buch.daten.schrift === schriftart.id);
+
+	function schriftWaehlen(id: string | null) {
+		schrift = id;
+		schriftMerken = gemerkt;
+	}
 
 	/** Öffnet die Auswahl für den aktuellen Text der Notiz. */
 	export async function oeffnen(notiztext: string) {
@@ -36,6 +48,7 @@
 		fehler = meldung = fehlt = null;
 		werte = {};
 		herkunft = null;
+		schriftWaehlen(schriftMit(schriftVon(text))?.id ?? null);
 		dialog.showModal();
 		try {
 			[liste] = await Promise.all([api.vorlagen(), buch.laden()]);
@@ -43,6 +56,7 @@
 			fehler = (e as Error).message;
 			return;
 		}
+		schriftMerken = gemerkt;
 		const id = vorlageVon(text);
 		if (!liste.some((v) => v.id === id)) fehlt = id;
 		waehle(fehlt ? 'standard' : id);
@@ -50,6 +64,7 @@
 
 	function waehle(id: string) {
 		gewaehlt = id;
+		schriftMerken = gemerkt;
 		const neu = feldwerte(text, liste.find((v) => v.id === id)?.felder ?? []);
 		kaputt = neu === null;
 		// Schon Eingetipptes bleibt, wenn die andere Vorlage dasselbe Feld kennt.
@@ -87,11 +102,20 @@
 		];
 	}
 
-	function uebernehmen(e: SubmitEvent) {
+	async function uebernehmen(e: SubmitEvent) {
 		e.preventDefault();
 		if (!vorlage || kaputt) return;
 		const merken = zuMerken();
-		beiUebernahme(kopfSetzen(text, vorlage.id, vorlage.felder, $state.snapshot(werte)));
+		if (schriftMerken !== gemerkt) {
+			try {
+				await buch.schrift(schriftMerken ? schriftart!.id : null);
+			} catch (e) {
+				fehler = (e as Error).message;
+				return;
+			}
+		}
+		const neu = kopfSetzen(text, vorlage.id, vorlage.felder, $state.snapshot(werte));
+		beiUebernahme(schriftSetzen(neu, schriftart === vorgabe ? null : schriftart!.id));
 		dialog.close();
 		frage.fragen(merken);
 	}
@@ -127,8 +151,16 @@
 	}
 </script>
 
+{#snippet schriftkarte(id: string | null, name: string, hinweis: string, familie?: string)}
+	<label class="schrift">
+		<input type="radio" name="schrift" checked={id === (schriftart?.id ?? null)} onchange={() => schriftWaehlen(id)} />
+		<span class="probe" style:font-family={familie}>{name}</span>
+		<small>{hinweis}{id && id === vorgabe?.id ? ' · Standard dieser Vorlage' : ''}</small>
+	</label>
+{/snippet}
+
 <dialog bind:this={dialog} aria-labelledby="vorlagentitel">
-	<h2 id="vorlagentitel">Vorlage für das PDF</h2>
+	<h2 id="vorlagentitel">Vorlage und Schrift</h2>
 	{#if kaputt}
 		<p class="fehler" role="alert">Der Kopfbereich dieser Notiz enthält einen Tippfehler. Bitte erst im Text zwischen den beiden „---“ korrigieren.</p>
 	{/if}
@@ -169,6 +201,27 @@
 					</div>
 				{/if}
 			</div>
+			<details class="schriften">
+				<summary>Schrift: <span style:font-family={schriftart?.familie}>{schriftart?.name ?? 'die der Vorlage'}</span></summary>
+				{#if !vorgabe}
+					{@render schriftkarte(null, 'Schrift der Vorlage', 'Was die Vorlage selbst mitbringt')}
+				{/if}
+				{#each GRUPPEN as [gruppe, titel] (gruppe)}
+					<fieldset>
+						<legend>{titel}</legend>
+						{#each SCHRIFTEN.filter((s) => s.gruppe === gruppe) as s (s.id)}
+							{@render schriftkarte(s.id, s.name, s.hinweis, s.familie)}
+						{/each}
+					</fieldset>
+				{/each}
+				{#if schriftart}
+					<label class="ja">
+						<input type="checkbox" bind:checked={schriftMerken} />
+						Auch für neue Notizen verwenden
+					</label>
+				{/if}
+				<p class="klein">Gilt für das PDF und das Blatt. Formeln und Code behalten ihre Schrift.</p>
+			</details>
 			<div class="felder">
 				{#each vorlage.felder as f (`${vorlage.id}/${f.name}`)}
 					{#if f.art === 'ja'}
@@ -287,6 +340,48 @@
 	}
 	.karte:has(:checked) .name {
 		font-weight: 700;
+	}
+	.schriften {
+		margin-top: var(--space-4);
+		border-bottom: 1px solid var(--color-border);
+	}
+	.schriften fieldset {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr));
+		gap: var(--space-2);
+		margin: var(--space-3) 0 0;
+		padding: 0;
+		border: 0;
+	}
+	.schriften legend {
+		margin-bottom: var(--space-1);
+		padding: 0;
+		color: var(--color-muted);
+	}
+	.schriften summary span,
+	.probe {
+		font-size: 1.2rem;
+	}
+	.schrift {
+		position: relative;
+		display: grid;
+		align-content: center;
+		padding: var(--space-2) var(--space-3);
+		border: 2px solid var(--color-border);
+		border-radius: var(--radius);
+		cursor: pointer;
+	}
+	.schrift input {
+		position: absolute;
+		opacity: 0;
+	}
+	.schrift:has(:checked) {
+		border-color: var(--color-primary);
+		background: var(--color-surface);
+	}
+	.schrift:has(:focus-visible) {
+		outline: 3px solid var(--color-link);
+		outline-offset: 2px;
 	}
 	.info p {
 		margin: var(--space-3) 0 0;

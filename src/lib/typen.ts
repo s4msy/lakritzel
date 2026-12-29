@@ -184,7 +184,10 @@ export interface Absender {
 	gruss: string;
 }
 
+/** Alles, was für neue Notizen gemerkt ist */
 export interface Adressbuch {
 	absender: Absender | null;
 	adressen: Adresse[];
+	/** Schrift für neue Notizen. Null: die der Vorlage. */
+	schrift: string | null;
 }

@@ -1,0 +1,2 @@
+Dieselben Schriften wie in schriften/, unverändert, nur als WOFF2 gepackt. Ihre Lizenzen (SIL Open Font License 1.1) liegen dort.
+Latin Modern: Copyright 2003-2021 B. Jackowski und J. M. Nowacki, GUST Font License, https://www.gust.org.pl/projects/e-foundry/latin-modern/

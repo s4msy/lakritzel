@@ -3,6 +3,7 @@
 @import '@fontsource/atkinson-hyperlegible/latin-ext.css';
 @import '@fontsource/atkinson-hyperlegible/latin-ext-italic.css';
 @import '@fontsource-variable/atkinson-hyperlegible-mono';
+@import './lib/schriften.css';
 
 :root {
 	color-scheme: light dark;

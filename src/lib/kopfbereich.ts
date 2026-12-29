@@ -124,3 +124,14 @@ const AUFGABEN = zeileMit('aufgaben');
 export const ohneAufgaben = (text: string) => /^(?:nein|no|false|aus|off)$/.test(wertVon(text, AUFGABEN) ?? '');
 
 export const aufgabenAusblenden = (text: string, aus: boolean) => (aus === ohneAufgaben(text) ? text : zeileSetzen(text, AUFGABEN, aus ? 'aufgaben: nein' : null));
+
+const SCHRIFT = zeileMit('schrift');
+const MAINFONT = zeileMit('mainfont');
+
+/** Was hinter `schrift:` steht, auch wenn es diese Schrift nicht gibt. Null: die Schrift der Vorlage. */
+export const schriftVon = (text: string) => wertVon(text, SCHRIFT) || null;
+
+export const schriftSetzen = (text: string, id: string | null) => (id === schriftVon(text) ? text : zeileSetzen(text, SCHRIFT, id && `schrift: ${id}`));
+
+/** Wer selbst `mainfont` angibt, wählt die Schrift an Lakritzel vorbei. */
+export const eigenerMainfont = (text: string) => !!wertVon(text, MAINFONT);

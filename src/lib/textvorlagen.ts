@@ -1,6 +1,7 @@
 import { GRUSS } from './adressen.ts';
-import { feldwerte, kopfErsetzen, kopfSetzen, vorlageVon, type Feldwert } from './kopfbereich.ts';
+import { feldwerte, kopfErsetzen, kopfSetzen, schriftSetzen, schriftVon, vorlageVon, type Feldwert } from './kopfbereich.ts';
 import { BRIEF } from './papier.ts';
+import { schriftDerVorlage } from './schriften.ts';
 import type { Absender } from './typen.ts';
 import { wegeAnpassen } from './verknuepfung.ts';
 import { langesDatum } from './zeit.ts';
@@ -74,6 +75,8 @@ export interface Fuellung {
 	absender: Absender | null;
 	empfaenger?: string;
 	anrede?: string;
+	/** Gemerkte Schrift für neue Notizen */
+	schrift?: string | null;
 	jetzt?: Date;
 }
 
@@ -92,9 +95,13 @@ export function fuellen(v: Textvorlage, f: Fuellung): string {
 		ort: f.absender?.ort ?? ''
 	};
 	const ersetze = (s: string) => s.replace(/\{\{\s*([a-zäöü]+)\s*\}\}/gi, (alles, wort) => werte[wort.toLowerCase()] ?? alles);
-	const fertig = kopfErsetzen(text, ersetze);
+	const fertig = mitSchrift(kopfErsetzen(text, ersetze), f.schrift);
 	return istBrief(v) ? briefkopf(fertig, f, werte.datum) : fertig;
 }
+
+/** Nennt die Vorlage selbst eine Schrift oder hat sie die gemerkte ohnehin, bleibt der Kopfbereich, wie er ist. */
+const mitSchrift = (text: string, id?: string | null) =>
+	!id || schriftVon(text) || schriftDerVorlage(vorlageVon(text))?.id === id ? text : schriftSetzen(text, id);
 
 /** Trägt Absender, Empfänger und Datum ein. Was die Vorlage selbst schon festlegt, bleibt. */
 function briefkopf(text: string, f: Fuellung, heute: string): string {
