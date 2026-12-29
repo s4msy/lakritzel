@@ -1,4 +1,4 @@
-\documentclass[DIN,fontsize=11pt,paper=a4,parskip=half,foldmarks=true,fromalign=right]{scrlttr2}
+\documentclass[DIN,fontsize=11pt,paper=a4,parskip=full,foldmarks=true,fromalign=right]{scrlttr2}
 \usepackage[left=25mm,right=20mm,top=25mm,bottom=30mm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{unicode-math}
@@ -24,8 +24,8 @@ $endif$
 \def\maxheight{\ifdim\Gin@nat@height>0.5\textheight 0.5\textheight\else\Gin@nat@height\fi}
 \setkeys{Gin}{width=\maxwidth,height=\maxheight,keepaspectratio}
 % Briefe kennen keine Gliederung und keine Abbildungsnummern.
-\providecommand\section{}\renewcommand\section[1]{\par\medskip{\bfseries\large #1}\par}
-\providecommand\subsection{}\renewcommand\subsection[1]{\par\medskip{\bfseries#1}\par}
+\providecommand\section{}\renewcommand\section[1]{\par{\bfseries\large #1}\par}
+\providecommand\subsection{}\renewcommand\subsection[1]{\par{\bfseries#1}\par}
 \providecommand\subsubsection{}\renewcommand\subsubsection[1]{\par{\bfseries#1}\par}
 \providecommand\paragraph[1]{\par{\bfseries #1}\par}
 \providecommand\subparagraph[1]{\par{\bfseries #1}\par}
@@ -48,6 +48,8 @@ $endif$
 % „Seite x von y“ rechts in der Fußzeile, auch auf der ersten Seite, aber nur bei mehreren Seiten (DIN 5008).
 % Steht vor den header-includes, damit eine Notiz es ändern kann.
 \KOMAoptions{pagenumber=footright}
+% Fuß auf der Höhe der Folgeseiten. Sonst endet der Text der ersten Seite knapp 3 cm zu früh.
+\setplength{firstfootvpos}{\dimexpr\paperheight-30mm+\footskip}
 \renewcommand*{\pagemark}{{\usekomafont{pagenumber}{\pagename\nobreakspace\thepage{} von \pageref*{\thisletter.lastpage}}}}
 \setkomavar{firstfoot}{%
   \ifnum\getpagerefnumber{\thisletter.lastpage}>1
@@ -77,7 +79,27 @@ $if(title)$\setkomavar{subject}{$title$}$endif$
 \setplength{firstheadwidth}{165mm}
 \setplength{firstfoothpos}{25mm}
 \setplength{firstfootwidth}{165mm}
+% Leerzeilen: zwei vor dem Betreff, drei für die Unterschrift
+\setplength{refaftervskip}{2\baselineskip}
+\setplength{sigbeforevskip}{3\baselineskip}
 \renewcommand*{\raggedsignature}{\raggedright}
+% Anschriftfeld (45 mm): oben 17,7 mm für Rücksendeangabe und Vermerke, darunter 27,3 mm für sechs Zeilen Anschrift.
+% Eine längere Anschrift beginnt weiter oben, damit sie im Fenster bleibt.
+\setkomafont{addressee}{\fontsize{11pt}{12.9pt}\selectfont}
+\newcommand*{\anschrift}{$for(empfaenger)$$empfaenger$$sep$\\$endfor$$if(empfaenger)$$else$\mbox{}$endif$}
+\newlength{\anschrifthoehe}
+\settototalheight{\anschrifthoehe}{\parbox{85mm}{\usekomafont{addressee}{\raggedright\strut\anschrift\strut\endgraf}}}
+\KOMAoptions{addrfield=topaligned}
+\makeatletter
+% Etwas Luft zwischen der Linie unter der Rücksendeangabe und der Anschrift
+\renewcommand*{\backaddr@format}[1]{\raisebox{0.8mm}[\height][\depth]{\underline{#1}}}
+\makeatother
+\ifdim\anschrifthoehe>27.6mm
+  \setplength{backaddrheight}{\dimexpr45mm-\anschrifthoehe}
+  \ifdim\useplength{backaddrheight}<5mm \setplength{backaddrheight}{5mm}\fi
+\else
+  \setplength{backaddrheight}{17.7mm}
+\fi
 \renewcaptionname{ngerman}{\enclname}{Anlagen}
 
 \begin{document}
@@ -86,7 +108,10 @@ $if(title)$\setkomavar{subject}{$title$}$endif$
 
 $body$
 
+% Die Klasse zählt die Unterlängen der letzten Zeile nicht mit, die Leerzeile vor dem Gruß geriete zu knapp.
+\par\ifdim\prevdepth>-1pt \nobreak\vskip\dimexpr\dp\strutbox-\prevdepth\relax\fi
 \closing{$if(gruss)$$gruss$$else$Mit freundlichen Grüßen$endif$}
-$if(anlagen)$\encl{$for(anlagen)$$anlagen$$sep$\\$endfor$}$endif$
+$if(anlagen)$\vspace{-\parskip}% nur eine Leerzeile zum Namen
+\encl{$for(anlagen)$$anlagen$$sep$\\$endfor$}$endif$
 \end{letter}
 \end{document}

@@ -101,6 +101,45 @@ test('Briefe zählen ihre Seiten rechts unten, aber nur wenn es mehrere sind', a
 	}
 }, 120_000);
 
+test('Der Brief hält die Maße der DIN 5008 ein', async () => {
+	const zeilen = async (name: string, empfaenger: string[], text: string) => {
+		const kopf = `vorlage: din-brief\nabsender: Erika Muster\nabsenderadresse: [Weg 1, 12345 Ort]\nempfaenger: [${empfaenger.join(', ')}]\ndate: Datumszeile\nanlagen: [Rechnung]`;
+		await ablage.speichern(name, `---\n${kopf}\n---\n# Betreffzeile\n\n${text}`, null);
+		const pdf = await exporter.holen(name, 'pdf');
+		expect(await exporter.status(name)).toEqual({ zustand: 'fertig', meldung: null });
+		const worte = [...execFileSync('pdftotext', ['-bbox', '-l', '1', pdf, '-']).toString().matchAll(/xMin="([\d.]+)" yMin="([\d.]+)" xMax="[\d.]+" yMax="([\d.]+)">(.+?)<\/word>/g)];
+		const mm = 25.4 / 72;
+		return (wort: string, letztes = false) => {
+			const w = worte.filter((x) => x[4] === wort).at(letztes ? -1 : 0)!;
+			return { links: +w[1] * mm, oben: +w[2] * mm, unten: +w[3] * mm };
+		};
+	};
+	const zeile = 13.6 * (25.4 / 72.27);
+	// Mit Unterlängen am Ende, denn sie dürfen die Leerzeile vor dem Gruß nicht verändern
+	const ort = await zeilen('masse.md', ['Firma', 'Straße', 'Stadt'], 'Eins\n\nZwei\n\nJung');
+	for (const w of ['Firma', 'Betreffzeile', 'Sehr', 'Eins', 'Mit']) expect(ort(w).links, w).toBeCloseTo(25, 0);
+	// Anschriftzone: 27,3 mm bis zum Ende des Anschriftfelds bei 90 mm
+	expect(Math.abs(ort('Firma').oben - 62.7)).toBeLessThan(1);
+	const abstand = (a: string, b: string, leer: number, letztes = false) =>
+		expect(Math.abs(ort(b, letztes).unten - ort(a).unten - (leer + 1) * zeile), `${a} bis ${b}`).toBeLessThan(0.6);
+	abstand('Datumszeile', 'Betreffzeile', 2);
+	abstand('Betreffzeile', 'Sehr', 2);
+	abstand('Sehr', 'Eins', 1);
+	abstand('Eins', 'Zwei', 1);
+	abstand('Jung', 'Mit', 1);
+	abstand('Mit', 'Erika', 3, true);
+	expect(Math.abs(ort('Anlagen:').unten - ort('Erika', true).unten - 2 * zeile)).toBeLessThan(0.6);
+	// Eine lange Anschrift wächst nach oben und bleibt im Fenster
+	const lang = await zeilen('lang8.md', ['Aa', 'Bb', 'Cc', 'Dd', 'Ee', 'Ff', 'Gg', 'Letzte'], 'Text');
+	expect(lang('Letzte').unten).toBeLessThan(92);
+	expect(lang('Aa').oben).toBeGreaterThan(45);
+	// Die erste Seite nutzt denselben Satzspiegel wie die folgenden
+	const voll = await zeilen('voll-seite.md', ['Firma'], `${Array.from({ length: 40 }, (_, i) => `Zeile${i}`).join('\n\n')}\n`);
+	const letzte = Array.from({ length: 40 }, (_, i) => { try { return voll(`Zeile${i}`).unten; } catch { return 0; } });
+	expect(Math.max(...letzte)).toBeGreaterThan(257);
+	expect(Math.max(...letzte)).toBeLessThan(269);
+}, 120_000);
+
 test('Ausgerichtete Blöcke stehen im PDF mittig oder rechts, auch Überschriften', async () => {
 	const inhalt = 'Anfang\n\n::: center\nMittig\n:::\n\n::: right\n## Kapitel\n\nRechts\n\n![Logo](logo.png)\n:::\n\nEnde\n';
 	copyFileSync('static/icon-192.png', path.join(ablage.ordner, 'logo.png'));
