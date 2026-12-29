@@ -31,8 +31,8 @@ test('Der Bogen wächst um ganze Seiten', () => {
 	expect(seiten(mass, 250)).toEqual({ hoehe: 297 + 247, enden: [272] });
 	expect(seiten(mass, 500).enden).toEqual([272, 519]);
 	const brief = papierVon(KOPF).mass;
-	expect(seiten(brief, 240)).toEqual({ hoehe: 297, enden: [] });
-	expect(seiten(brief, 245).enden).toEqual([266]);
+	expect(seiten(brief, 215)).toEqual({ hoehe: 297, enden: [] });
+	expect(seiten(brief, 220).enden).toEqual([240]);
 });
 
 test('Das Blatt zeigt die Schrift der Notiz, sonst die der Vorlage', () => {

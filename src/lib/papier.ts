@@ -12,6 +12,8 @@ export interface Papiermass {
 	rechts: number;
 	/** Zeilenabstand als Vielfaches der Schriftgröße */
 	zeile: number;
+	/** Hier endet der Text auf der ersten Seite, falls dort weniger Platz ist als auf den folgenden */
+	erstesEnde?: number;
 }
 
 export const A4 = { breite: 210, hoehe: 297 };
@@ -19,7 +21,7 @@ export const A4 = { breite: 210, hoehe: 297 };
 const STANDARD: Papiermass = { oben: 25, unten: 25, links: 25, rechts: 25, zeile: 1.232 };
 const MASSE: Record<string, Papiermass> = {
 	bericht: { oben: 38, unten: 41, links: 25, rechts: 25, zeile: 1.478 },
-	'din-brief': { oben: 25, unten: 31, links: 25, rechts: 20, zeile: 1.232 }
+	'din-brief': { oben: 25, unten: 31, links: 25, rechts: 20, zeile: 1.232, erstesEnde: 240 }
 };
 
 const zeilen = (name: string): VorlagenFeld => ({ name, titel: name, art: 'zeilen' });
@@ -96,7 +98,7 @@ export function papierVon(text: string): Papier {
 
 /** Höhe des Bogens und die Stellen, an denen eine Seite endet. Alles in Millimetern ab der Oberkante. */
 export function seiten(mass: Papiermass, inhalt: number): { hoehe: number; enden: number[] } {
-	const erstes = A4.hoehe - mass.unten;
+	const erstes = mass.erstesEnde ?? A4.hoehe - mass.unten;
 	const weitere = A4.hoehe - mass.oben - mass.unten;
 	// Ein halber Millimeter Luft, damit Rundungen keine leere Seite erzeugen
 	const anzahl = Math.max(0, Math.ceil((mass.oben + inhalt - erstes - 0.5) / weitere));

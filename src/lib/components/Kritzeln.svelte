@@ -195,7 +195,7 @@
 		<div class="satz" bind:clientHeight={inhalt}>
 			{#if brief}
 				{#each [105, A4.hoehe / 2, 210] as y (y)}<span class="marke" style:top="{y * mm}px"></span>{/each}
-				<button type="button" class="briefkopf" title={beiVorlage && 'Angaben zum Brief ändern'} style:--hoch={Math.min(Math.max(brief.empfaenger.length - 6, 0) * 4.55, 12.7)} disabled={nurLesen || !beiVorlage} onclick={beiVorlage}>
+				<button type="button" class="briefkopf" title={beiVorlage && 'Angaben zum Brief ändern'} disabled={nurLesen || !beiVorlage} onclick={beiVorlage}>
 					<span class={["absender", { fehlt: !brief.absender.length }]}>{@render zeilenweise(brief.absender.length ? brief.absender : ['Absender'])}</span>
 					<span class="ruecksendung">{brief.ruecksendung}</span>
 					<span class={["empfaenger", { fehlt: !brief.empfaenger.length }]}>{@render zeilenweise(brief.empfaenger.length ? brief.empfaenger : ['Empfänger mit Anschrift'])}</span>
@@ -519,9 +519,6 @@
 	/* ---------- Blatt: Maße wie im PDF, alles wächst mit --z ---------- */
 
 	.papier {
-		--absatz: 0.615em;
-		--vor-kapitel: 1.64em;
-		--nach-kapitel: 1.1em;
 		overflow: auto;
 		scrollbar-gutter: stable;
 		padding: 20px;
@@ -578,7 +575,7 @@
 	.papier :global(.blatt :is(p, ul, ol, blockquote, pre, table)),
 	.papier :global(.blatt .tableWrapper),
 	.papier :global(.blatt .quellblock) {
-		margin-block: var(--absatz);
+		margin-block: 0.615em;
 	}
 	.papier :global(.blatt :is(li, th, td, blockquote) > :is(p, div, ul, ol)),
 	.papier :global(.blatt li > div > :is(p, ul, ol)) {
@@ -603,7 +600,7 @@
 		padding-left: 1em;
 	}
 	.papier :global(.blatt :is(h1, h2, h3, h4, h5, h6)) {
-		margin: var(--vor-kapitel) 0 var(--nach-kapitel);
+		margin: 1.64em 0 1.1em;
 		font-family: var(--ueberschrift, inherit);
 		font-size: 1em;
 	}
@@ -667,12 +664,6 @@
 
 	/* ---------- Brief nach DIN 5008 ---------- */
 
-	/* Eine Leerzeile um Absätze und Überschriften */
-	.papier.brief {
-		--absatz: 1.232em;
-		--vor-kapitel: 1.232em;
-		--nach-kapitel: 1.232em;
-	}
 	.marke {
 		position: absolute;
 		left: calc(3.5 * var(--mm));
@@ -704,7 +695,7 @@
 	}
 	.briefkopf {
 		position: relative;
-		height: calc(88.3 * var(--mm));
+		height: calc(83.5 * var(--mm));
 	}
 	.briefkopf > span {
 		position: absolute;
@@ -721,7 +712,7 @@
 		text-align: right;
 	}
 	.ruecksendung {
-		top: calc((33.4 - var(--hoch)) * var(--mm));
+		top: calc(21.5 * var(--mm));
 		max-width: calc(85 * var(--mm));
 		overflow: hidden;
 		border-bottom: 1px solid;
@@ -730,9 +721,12 @@
 		white-space: nowrap;
 	}
 	.empfaenger {
-		top: calc((38.2 - var(--hoch)) * var(--mm));
+		top: calc(26.5 * var(--mm));
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
 		width: calc(85 * var(--mm));
-		line-height: 1.173;
+		height: calc(39 * var(--mm));
 	}
 	.datum {
 		top: calc(74 * var(--mm));
@@ -767,9 +761,9 @@
 		margin-top: 1.23em;
 	}
 	.briefschluss .name {
-		margin-top: 3.7em;
+		margin-top: 2.46em;
 	}
 	.briefschluss .anlagen {
-		margin-top: 1.23em;
+		margin-top: 1.94em;
 	}
 </style>
