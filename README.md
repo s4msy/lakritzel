@@ -76,7 +76,7 @@ read -rsp 'Passwort: ' P; echo; printf %s "$P" | docker run --rm -i --entrypoint
 docker compose pull && docker compose up -d
 ```
 
-Was neu ist, steht im [Änderungsprotokoll](CHANGELOG.md). Mit `LAKRITZEL_VERSION=0.21.0` in der `.env` bleibst du auf einer bestimmten Fassung.
+Was neu ist, steht im [Änderungsprotokoll](CHANGELOG.md). Mit `LAKRITZEL_VERSION=0.21.1` in der `.env` bleibst du auf einer bestimmten Fassung.
 
 ### Sichern
 
@@ -109,7 +109,7 @@ npm run dev
 npm run check && npm test && npm run build
 ```
 
-Die Export-Tests brauchen Pandoc, LuaLaTeX, latexmk, `pdftotext` und Chromium oder Chrome (sonst Pfad in `CHROMIUM`). Gebaut ist Lakritzel mit SvelteKit 3, Svelte 5, Pandoc und LuaLaTeX. Wie eine neue Fassung entsteht, steht in [VEROEFFENTLICHEN.md](VEROEFFENTLICHEN.md).
+Die Export-Tests brauchen Pandoc, LuaLaTeX, latexmk, `pdftotext` und Chromium oder Chrome (sonst Pfad in `CHROMIUM`). Gebaut ist Lakritzel mit SvelteKit 3, Svelte 5, Pandoc und LuaLaTeX.
 
 Entwickelt wird auf einem eigenen Forgejo, GitHub ist ein Spiegel davon. Fehler und Wünsche sind hier als Issue willkommen. Pull Requests kann ich nicht direkt über GitHub annehmen, den Vorschlag darin aber von Hand übernehmen.
 

@@ -20,7 +20,7 @@ android {
     }
 
     signingConfigs {
-        // Nur zum Entwickeln und deshalb kein Geheimnis. Der echte Schlüssel kommt nie ins Repo, siehe VEROEFFENTLICHEN.md.
+        // Nur zum Entwickeln und deshalb kein Geheimnis. Der echte Schlüssel kommt nie ins Repo.
         test {
             storeFile = file('../test.keystore')
             storePassword = 'lakritzel'

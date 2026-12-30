@@ -35,7 +35,7 @@ cd android && ./gradlew assembleProbe    # app/build/outputs/apk/probe/app-probe
 
 `probe` ist nur zum Entwickeln: eine eigene App „Lakritzel Test“, unterschrieben mit dem öffentlichen `test.keystore`.
 
-Die echte App baut GitHub bei jedem Versions-Tag, siehe [VEROEFFENTLICHEN.md](../VEROEFFENTLICHEN.md). Am eigenen Rechner geht es mit dem Schlüssel in `LAKRITZEL_KEYSTORE` (Pfad) und `LAKRITZEL_KEYSTORE_PASSWORT`:
+Die echte App baut GitHub bei jedem Versions-Tag. Am eigenen Rechner geht es mit dem Schlüssel in `LAKRITZEL_KEYSTORE` (Pfad) und `LAKRITZEL_KEYSTORE_PASSWORT`:
 
 ```bash
 ./gradlew assembleRelease                # app/build/outputs/apk/release/app-release.apk

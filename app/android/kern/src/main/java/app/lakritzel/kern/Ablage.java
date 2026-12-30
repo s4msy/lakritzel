@@ -717,8 +717,8 @@ public final class Ablage {
                             return false;
                         }
                         case REJECTED_OTHER_REASON -> {
-                            // So klingt es, wenn ein anderes Gerät genau im selben Moment sendet.
-                            if (String.valueOf(u.getMessage()).matches("(?i).*(?:failed to update ref|lock|fetch first|stale info|non-fast-forward).*")) return false;
+                            // So klingt es, wenn ein anderes Gerät genau im selben Moment sendet. Neuere Git-Server sagen es anders als ältere.
+                            if (String.valueOf(u.getMessage()).matches("(?i).*(?:failed to update ref|incorrect old value|reference already exists|lock|fetch first|stale info|non-fast-forward).*")) return false;
                             throw abgelehnt(u);
                         }
                         default -> throw abgelehnt(u);
