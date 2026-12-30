@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import Buehne from '#lib/components/Buehne.svelte';
+	import { umgebung } from '#lib/umgebung.ts';
 	import { ausNotiz, Vortrag } from '#lib/vortrag.svelte.ts';
 
 	const pfad = page.url.searchParams.get('notiz') ?? '';
@@ -12,5 +13,5 @@
 	{v}
 	titel={pfad.slice(pfad.lastIndexOf('/') + 1).replace(/\.md$/i, '')}
 	zurueck="/{fragen}"
-	sprecher={() => window.open(`/praesentation/sprecher${fragen}`, `sprecher:${pfad}`, 'popup,width=1200,height=760')}
+	sprecher={umgebung.app ? undefined : () => window.open(`/praesentation/sprecher${fragen}`, `sprecher:${pfad}`, 'popup,width=1200,height=760')}
 />

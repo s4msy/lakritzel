@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { genannt } from '#lib/server/einbindungen.ts';
+import { genannt } from '#lib/genannt.ts';
 import { lies, ZuGross } from '#lib/server/koerper.ts';
 import { auszug } from '#lib/vergleich.ts';
 

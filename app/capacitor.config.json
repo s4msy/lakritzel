@@ -1,0 +1,7 @@
+{
+  "appId": "app.lakritzel",
+  "appName": "Lakritzel",
+  "webDir": "build",
+  "loggingBehavior": "none",
+  "server": { "androidScheme": "https" }
+}

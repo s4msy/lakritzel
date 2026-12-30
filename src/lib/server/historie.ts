@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { Altfassung } from '#lib/typen.ts';
-import { genannt } from './einbindungen.ts';
+import { VERWEISE } from '#lib/constants.ts';
+import { genannt } from '#lib/genannt.ts';
 
 interface Schritt {
 	/** `weg`: gelöscht, `umzug`: kam unter `vorher` von woanders */
@@ -23,8 +24,6 @@ export interface Eintrag {
 	schritte: Schritt[];
 }
 
-/** Betreff eines Commits, der nur Links und Bildwege an einen neuen Namen oder Ordner anpasst */
-export const VERWEISE = 'Verweise: ';
 /** Bis 0.14 hieß er anders, die Commits gibt es weiterhin. */
 const NUR_WEGE = new RegExp(`^(?:${VERWEISE}|Bildwege: )`);
 

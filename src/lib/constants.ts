@@ -18,3 +18,6 @@ export const ABLEGEN = '/ablegen';
 export const SENDEN = 'lakritzel-senden';
 /** Zwischenspeicher für Bilder aus Notizen, die auf diesem Gerät schon zu sehen waren */
 export const BILDLAGER = 'lakritzel-bilder';
+
+/** Betreff eines Commits, der nur Links und Bildwege an einen neuen Namen oder Ordner anpasst. Server und App benutzen denselben. */
+export const VERWEISE = 'Verweise: ';

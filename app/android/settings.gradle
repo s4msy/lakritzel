@@ -1,0 +1,4 @@
+rootProject.name = 'lakritzel'
+include ':app', ':kern'
+
+apply from: 'capacitor.settings.gradle'

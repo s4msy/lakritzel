@@ -1,7 +1,8 @@
 import { Abgleich } from './abgleich.ts';
 import { folien, type Folie } from './folien.ts';
-import { Lager, textVon } from './lager.ts';
+import { textVon } from './lager.ts';
 import { MINUTE, takte } from './takt.ts';
+import { umgebung } from './umgebung.ts';
 
 interface Stand {
 	i: number;
@@ -14,7 +15,7 @@ export type Folienquelle = () => Promise<Folie[] | null>;
 
 /** Folien einer Notiz, die auf diesem Gerät liegt. */
 export function ausNotiz(pfad: string): Folienquelle {
-	const abgleich = new Abgleich(new Lager());
+	const abgleich = new Abgleich(umgebung.neuesLager(), undefined, umgebung.neuerEingang());
 	let zuletzt: string | null = null;
 	return async () => {
 		const inhalt = textVon(await abgleich.lesen(pfad));

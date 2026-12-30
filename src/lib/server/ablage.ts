@@ -4,11 +4,11 @@ import { access, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Altfassung, Fassung, SpeicherErgebnis, SyncStatus } from '#lib/typen.ts';
-import { BILDORDNER } from '#lib/constants.ts';
+import { BILDORDNER, VERWEISE } from '#lib/constants.ts';
 import { enthalten } from '#lib/enthalten.ts';
 import { hakenVereinen } from '#lib/haken.ts';
 import { einbindungen } from './einbindungen.ts';
-import { bilderVon, bildUmbenennen, blobHash, type Eintrag, entziffern, fassungenVon, geloeschteVon, LOG, VERWEISE } from './historie.ts';
+import { bilderVon, bildUmbenennen, blobHash, type Eintrag, entziffern, fassungenVon, geloeschteVon, LOG } from './historie.ts';
 import { bildname, innerhalb, pruefeNotizPfad, PfadFehler, pruefePfad } from './pfade.ts';
 import { schloss } from './schloss.ts';
 import { verweiseAnpassen, wegeAnpassen } from '#lib/verknuepfung.ts';

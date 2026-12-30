@@ -7,7 +7,8 @@ import type { Bescheid, Fassung, Freigabe, Gastnotiz, GastSync, GastSyncErgebnis
 import { auszug } from '#lib/vergleich.ts';
 import { Belegt, hash, NichtGefunden, type Ablage } from './ablage.ts';
 import { istBild } from './ausliefern.ts';
-import { einbindungen, genannt } from './einbindungen.ts';
+import { genannt } from '#lib/genannt.ts';
+import { einbindungen } from './einbindungen.ts';
 import { PfadFehler, pruefeNotizPfad } from './pfade.ts';
 import { schloss } from './schloss.ts';
 

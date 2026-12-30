@@ -1,0 +1,88 @@
+apply plugin: 'com.android.application'
+
+import groovy.json.JsonSlurper
+
+// Die Fassung steht nur in app/package.json. 1.2.3 wird zu 10203.
+def fassung = new JsonSlurper().parse(file('../../package.json')).version
+def teile = fassung.tokenize('.')*.toInteger()
+
+android {
+    namespace = 'app.lakritzel'
+    compileSdk = rootProject.ext.compileSdkVersion
+
+    defaultConfig {
+        applicationId = 'app.lakritzel'
+        minSdk = rootProject.ext.minSdkVersion
+        targetSdk = rootProject.ext.targetSdkVersion
+        versionCode = teile[0] * 10000 + teile[1] * 100 + teile[2]
+        versionName = fassung
+        manifestPlaceholders = [appName: 'Lakritzel']
+    }
+
+    signingConfigs {
+        // Nur für Testfassungen und deshalb kein Geheimnis. Alle Testfassungen brauchen denselben Schlüssel,
+        // sonst verweigert Android das Update. Für echte Veröffentlichungen siehe app/README.md.
+        test {
+            storeFile = file('../test.keystore')
+            storePassword = 'lakritzel'
+            keyAlias = 'test'
+            keyPassword = 'lakritzel'
+        }
+        if (System.getenv('LAKRITZEL_KEYSTORE')) {
+            release {
+                storeFile = file(System.getenv('LAKRITZEL_KEYSTORE'))
+                storePassword = System.getenv('LAKRITZEL_KEYSTORE_PASSWORT')
+                keyAlias = 'lakritzel'
+                keyPassword = System.getenv('LAKRITZEL_KEYSTORE_PASSWORT')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // JGit findet Teile von sich über ihren Namen. Kürzen lohnt das Risiko nicht.
+            minifyEnabled = false
+            signingConfig = signingConfigs.findByName('release')
+        }
+        /** Wie `release`, installiert sich aber als eigene App „Lakritzel Test“ daneben. */
+        probe {
+            initWith release
+            matchingFallbacks = ['release']
+            applicationIdSuffix = '.test'
+            manifestPlaceholders = [appName: 'Lakritzel Test']
+            signingConfig = signingConfigs.test
+        }
+    }
+
+    androidResources {
+        // Die Vorgabe von Android lässt Ordner mit Unterstrich am Anfang weg. In `_app` steckt aber die ganze Oberfläche.
+        ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+    }
+
+    packaging {
+        resources.excludes += ['META-INF/**', 'OSGI-INF/**', 'about.html', 'plugin.properties']
+    }
+}
+
+dependencies {
+    implementation project(':kern')
+    implementation project(':capacitor-android')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.core:core:$androidxCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+// Fehlt auch nur eine Datei der Oberfläche, zeigt die App ein weißes Bild. Dann lieber gar nicht erst bauen.
+tasks.matching { it.name ==~ /merge(Probe|Release|Debug)Assets/ }.configureEach {
+    def quelle = file('src/main/assets/public')
+    doLast {
+        def ziel = new File(outputs.files.files.find { new File(it, 'public').directory } ?: temporaryDir, 'public')
+        def fehlt = []
+        quelle.eachFileRecurse(groovy.io.FileType.FILES) {
+            def pfad = quelle.toPath().relativize(it.toPath()).toString()
+            if (!new File(ziel, pfad).exists()) fehlt << pfad
+        }
+        if (fehlt) throw new GradleException("${fehlt.size()} Dateien der Oberfläche fehlen im Paket, zum Beispiel ${fehlt[0]}")
+    }
+}

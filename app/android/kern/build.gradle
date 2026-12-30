@@ -1,0 +1,34 @@
+// Git und Dateien, ohne eine Zeile Android. So laufen die Tests ohne Handy und ohne Android-SDK.
+plugins { id 'java-library' }
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+repositories { mavenCentral() }
+
+dependencies {
+    implementation 'org.eclipse.jgit:org.eclipse.jgit:7.8.1.202611041320-r'
+    // Android bringt org.json selbst mit.
+    compileOnly 'org.json:json:20261213'
+    testImplementation 'org.json:json:20261213'
+    testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testRuntimeOnly 'org.slf4j:slf4j-nop:2.0.17'
+}
+
+test {
+    useJUnitPlatform()
+    // Ohne UTF-8 kennt Java keine Umlaute in Dateinamen. Android nimmt immer UTF-8.
+    environment 'LC_ALL', 'C.UTF-8'
+    testLogging { exceptionFormat = 'full' }
+}
+
+// Die App im Browser am Rechner: node build und danach ./gradlew :kern:werkbank (siehe app/README.md)
+tasks.register('werkbank', JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'app.lakritzel.kern.Werkbank'
+    environment 'LC_ALL', 'C.UTF-8'
+}

@@ -1,0 +1,46 @@
+# Lakritzel als Android-App
+
+Derselbe Editor wie im Browser, aber ohne Lakritzel-Server: Die App holt das Notiz-Repo selbst aufs Handy und gleicht direkt mit Forgejo, GitHub oder einem anderen Git-Server ab. Beim ersten Start fragt sie nur nach Adresse und Token.
+
+## Aufbau
+
+| Ort | Was |
+|---|---|
+| `../src` | Oberfläche, gemeinsam mit dem Server |
+| `src/lib/api.ts`, `src/lib/umgebung.ts` | Treten beim Bauen an die Stelle der gleichnamigen Dateien in `../src/lib`. Nur hier unterscheidet sich die App. |
+| `src/routes/einrichten` | Adresse und Token |
+| `android/kern` | Git und Dateien in Java mit JGit, ohne eine Zeile Android |
+| `android/app` | Hülle: WebView (Capacitor), verschlüsseltes Token, Bilder aus dem Repo |
+
+- **Dateien:** Jede Notiz ist eine `.md`-Datei im privaten Speicher der App, dazu die ganze Git-Historie. IndexedDB wird nicht benutzt.
+- **Abgleich:** 20 Sekunden nach der letzten Änderung, beim Öffnen, beim Wegwischen und auf Knopfdruck, bei offener App außerdem alle 5 Minuten. Es gelten dieselben Regeln wie auf dem Server: Eine Kopie entsteht nur, wenn sonst Text verloren ginge.
+- **Token:** verschlüsselt mit einem Schlüssel aus dem Schlüsselspeicher von Android. Es geht nur an den eingetragenen Server, nur über HTTPS, und kommt nie zurück in die Oberfläche.
+- **Noch nicht dabei:** PDF, Vorlagen und Gäste (brauchen den Lakritzel-Server), frühere Fassungen und Papierkorb, Teilen-Menü von Android, Abgleich bei geschlossener App.
+
+Android 14 oder neuer.
+
+## Bauen
+
+Node ab 24, Java 21 und das Android-SDK (Plattform 37).
+
+```bash
+npm ci                                   # im Hauptordner
+cd app && npm ci
+npm run android                          # Oberfläche bauen und ins Android-Projekt kopieren
+cd android && ./gradlew assembleProbe    # app/build/outputs/apk/probe/app-probe.apk
+```
+
+`probe` ist die Testfassung: eigene App „Lakritzel Test“, unterschrieben mit dem öffentlichen `test.keystore`. Für `assembleRelease` gehört ein eigener Schlüssel in `LAKRITZEL_KEYSTORE` und `LAKRITZEL_KEYSTORE_PASSWORT` (Alias `lakritzel`). Der kommt nie ins Repo und braucht eine Sicherung: Ohne ihn lässt sich die App nicht mehr aktualisieren.
+
+## Testen
+
+```bash
+npm run check && npm test                # in app/
+cd android && ./gradlew -p kern test    # Git-Kern gegen `git http-backend`, ohne Android-SDK
+```
+
+Die ganze App am Rechner, mit demselben Git-Kern, unter http://localhost:4173. Das Token liegt dabei im Klartext unter `android/kern/build/werkbank`:
+
+```bash
+npm run build && cd android && ./gradlew -p kern werkbank
+```

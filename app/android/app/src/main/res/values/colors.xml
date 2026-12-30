@@ -1,0 +1,7 @@
+<!-- Dieselben Werte wie in src/app.css (color-bg und color-primary) -->
+<resources>
+    <color name="icon">#8A3B1C</color>
+    <color name="papier">#FDF9F1</color>
+    <color name="papier_hell">#FDF9F1</color>
+    <color name="papier_dunkel">#211D19</color>
+</resources>

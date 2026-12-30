@@ -1,0 +1,9 @@
+<!-- static/icon.svg ohne die farbige Fläche dahinter -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.17" android:scaleY="0.17" android:translateX="10.48" android:translateY="10.48">
+        <path android:pathData="M136,104h176l64,64v240H136z" android:fillColor="#fbf6ec" />
+        <path android:pathData="M312,104v64h64z" android:fillColor="#e2c9a6" />
+        <path android:pathData="M180,344V216l50,62 50,-62v128" android:strokeColor="#8a3b1c" android:strokeWidth="28" android:strokeLineJoin="round" android:strokeLineCap="round" />
+        <path android:pathData="M322,344h18" android:strokeColor="#8a3b1c" android:strokeWidth="28" android:strokeLineCap="round" />
+    </group>
+</vector>
