@@ -2,7 +2,9 @@ package app.lakritzel;
 
 import android.content.Context;
 import app.lakritzel.kern.Ablage;
+import app.lakritzel.kern.Eingang;
 import app.lakritzel.kern.Rufe;
+import app.lakritzel.kern.Server;
 import java.io.IOException;
 import java.nio.file.Path;
 
@@ -10,6 +12,8 @@ import java.nio.file.Path;
 final class Kern {
     private static Ablage ablage;
     private static Rufe rufe;
+    private static Eingang eingang;
+    private static Server server;
 
     private Kern() {}
 
@@ -17,9 +21,19 @@ final class Kern {
         if (ablage == null) {
             Path heim = kontext.getApplicationContext().getFilesDir().toPath();
             ablage = new Ablage(heim.resolve("notizen"), new Geraetetresor(heim.resolve("token")), false);
-            rufe = new Rufe(ablage);
+            rufe = new Rufe(ablage, eingang(kontext), server(kontext));
         }
         return ablage;
+    }
+
+    static synchronized Eingang eingang(Context kontext) {
+        if (eingang == null) eingang = new Eingang(kontext.getApplicationContext().getFilesDir().toPath().resolve("eingang"));
+        return eingang;
+    }
+
+    static synchronized Server server(Context kontext) {
+        if (server == null) server = new Server(new Geraetetresor(kontext.getApplicationContext().getFilesDir().toPath().resolve("server")), false);
+        return server;
     }
 
     static synchronized Rufe rufe(Context kontext) throws IOException {

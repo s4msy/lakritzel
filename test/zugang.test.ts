@@ -36,6 +36,25 @@ describe('Zugang', () => {
 		await z.starten();
 	});
 
+	it('kennt Apps an ihrem Schlüssel, bis man sie trennt', async () => {
+		const a = await z.appDazu(' Pixel ', 'pw1');
+		const b = await z.appDazu('', 'pw1');
+		expect(z.apps('pw1').map((x) => x.name)).toEqual(['Pixel', 'Android-App']);
+		expect(JSON.stringify(z.apps('pw1'))).not.toContain(a);
+		expect(await readFile(path.join(ordner, 'zugang.json'), 'utf8')).not.toContain(a);
+		expect(z.pruefeApp(a, 'pw1')).toBe(true);
+		expect(z.pruefeApp(`${a}x`, 'pw1')).toBe(false);
+		// Ein neues Passwort sperrt alle aus.
+		expect(z.pruefeApp(a, 'pw2')).toBe(false);
+		await z.appWeg(z.apps('pw1')[0].id);
+		expect(z.pruefeApp(a, 'pw1')).toBe(false);
+		const nochmal = new Zugang(ordner);
+		await nochmal.starten();
+		expect(nochmal.pruefeApp(b, 'pw1')).toBe(true);
+		await nochmal.alleAbmelden();
+		expect(nochmal.pruefeApp(b, 'pw1')).toBe(false);
+	});
+
 	async function einschalten() {
 		const g = z.totpBeginnen();
 		const codes = await z.totpBestaetigen(code(g, schrittVon(Date.now())));

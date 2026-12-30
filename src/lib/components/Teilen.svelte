@@ -2,6 +2,7 @@
 	import { api } from '#lib/api.ts';
 	import { RECHTE } from '#lib/constants.ts';
 	import type { Freigabe, Recht } from '#lib/typen.ts';
+	import { umgebung } from '#lib/umgebung.ts';
 	import { datum, zeitpunkt } from '#lib/zeit.ts';
 
 	let {
@@ -32,7 +33,7 @@
 	let ende = $state<string | null>(null);
 
 	const wartend = $derived((liste ?? []).flatMap((f) => f.gaeste.filter((g) => g.offen).map((g) => ({ ...g, id: f.id }))));
-	const adresse = (f: Freigabe) => `${location.origin}/teilen#${f.token}`;
+	const adresse = (f: Freigabe) => `${umgebung.server()}/teilen#${f.token}`;
 
 	/** Öffnet den Dialog für eine Notiz. `istPraesentation`: Es gibt Folien zu zeigen. */
 	export async function oeffnen(notiz: string, istPraesentation: boolean) {
@@ -78,7 +79,7 @@
 
 	async function kopieren(f: Freigabe) {
 		try {
-			await navigator.clipboard.writeText(adresse(f));
+			await umgebung.kopieren(adresse(f));
 			kopiert = f.id;
 		} catch {
 			// Ohne HTTPS gibt es keine Zwischenablage. Die Adresse steht zum Markieren daneben.

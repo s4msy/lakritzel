@@ -177,6 +177,7 @@ Das Schild-Symbol unten in der Notizliste öffnet die Sicherheitsseite. Liegt di
 - **Passkey:** Anmelden mit Finger, Gesicht oder PIN, ohne Passwort und ohne Code. Braucht HTTPS. Ein Passkey gehört zur Adresse in `ORIGIN`: Ändert sich der Hostname, lege neue an.
 - **Code zum Passwort (TOTP):** Nach dem Passwort fragt Lakritzel nach einem Code aus einer Authenticator-App. Solange das aus ist, genügt das Passwort allein, auch wenn es Passkeys gibt. Falsche Codes bremsen wie falsche Passwörter. Zusätzlich gibt es nach fünf falschen Codes eine Pause von 1 bis 15 Minuten für alle, gegen die Notfallcodes und Passkeys helfen.
 - **Notfallcodes:** Beim Einschalten erscheinen zehn Codes. Jeder ersetzt einmal den Code aus der App. Bewahre sie außerhalb des Handys auf.
+- **Android-App:** „App verbinden“ zeigt einmalig einen Verbindungscode für die App. Damit darf sie nur PDF, Vorlagen, Freigabelinks und Adressbuch benutzen und Notizen lesen, nicht ändern. Ein neues Passwort und „Alle anderen Geräte abmelden“ sperren sie wieder aus.
 - **Gerät verloren:** Seinen Passkey entfernen und „Alle anderen Geräte abmelden“. Notizen, die dort für unterwegs gespeichert sind, löscht das nicht.
 
 ### Ausgesperrt

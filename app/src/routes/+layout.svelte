@@ -1,8 +1,9 @@
 <script lang="ts">
 	import '../../../src/app.css';
 	import { onMount, type Snippet } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { wegwischen } from '../lib/api.ts';
-	import { leistenFaerben } from '../lib/bruecke.ts';
+	import { beiGeteiltem, leistenFaerben } from '../lib/bruecke.ts';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -19,7 +20,10 @@
 		dunkles.addEventListener('change', farbe);
 		const blick = new MutationObserver(farbe);
 		blick.observe(document.documentElement, { attributeFilter: ['data-theme'] });
+		// Liegt die Seite schon offen, muss sie das Neue erst einlesen.
+		const taub = beiGeteiltem(() => (location.pathname === '/ablegen' ? location.reload() : void goto('/ablegen')));
 		return () => {
+			taub();
 			document.removeEventListener('visibilitychange', sicht);
 			dunkles.removeEventListener('change', farbe);
 			blick.disconnect();

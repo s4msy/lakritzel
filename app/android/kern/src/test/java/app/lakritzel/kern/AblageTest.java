@@ -360,4 +360,111 @@ class AblageTest {
         assertEquals("A\nb\nC", Ablage.verschmelzen("A\nb\nc", "a\nb\nc", "a\nb\nC"));
         assertNull(Ablage.verschmelzen("x", "a", "y"));
     }
+
+    String arten(List<Historie.Eintrag> log) {
+        return log.stream().map(e -> e.betreff() + e.schritte().stream().map(s -> " " + s.art() + ":" + (s.vorher() == null ? "" : s.vorher() + ">") + s.pfad()).sorted().reduce("", String::concat)).reduce((x, y) -> x + "\n" + y).orElse("");
+    }
+
+    @Test
+    void historieNenntTextUmzugUndLoeschen() throws Exception {
+        einrichten();
+        String hash = a.lesen("Liste.md").hash();
+        a.schreiben("Liste.md", "- [x] a\n", hash);
+        a.bild("images/x.png", new byte[] {1, 2, 3});
+        // Umbenennen hält die Änderung davor fest.
+        a.umbenennen("Liste.md", "tief/Lösung.md");
+        a.loeschen("tief/Lösung.md", List.of("images/x.png"));
+        List<Historie.Eintrag> log = a.historie(null);
+        assertEquals("Gelöscht: tief/Lösung.md weg:tief/Lösung.md\nUmbenannt: tief/Lösung.md umzug:Liste.md>tief/Lösung.md\n2 Dateien geändert text:Liste.md\nAnfang text:Büro/Müller.md text:Liste.md", arten(log));
+        assertNull(a.historie(a.kopf()));
+        String davor = log.get(0).eltern();
+        assertEquals("- [x] a\n", new String(a.alteDatei(davor, "tief/Lösung.md"), java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals(List.of("images/x.png"), a.alteDateien(davor, "images"));
+        assertThrows(Fehler.class, () -> a.alteDatei(a.kopf(), "tief/Lösung.md"));
+        assertThrows(Fehler.class, () -> a.alteDatei("0".repeat(40), "Liste.md"));
+        assertThrows(Fehler.class, () -> a.alteDatei(davor, "../token"));
+    }
+
+    @Test
+    void nebenbeiSendetUndLaesstWiderspruecheLiegen() throws Exception {
+        einrichten();
+        a.schreiben("Neu.md", "neu\n", null);
+        amRechner("Liste.md", "- [ ] b\n");
+        hochladen();
+        assertTrue(a.nebenbei());
+        assertEquals("neu\n", beimServer("Neu.md") + "\n");
+        assertEquals("- [ ] b\n", a.lesen("Liste.md").inhalt());
+        // Dieselbe Zeile auf beiden Seiten
+        a.schreiben("Liste.md", "- [ ] handy\n", a.lesen("Liste.md").hash());
+        amRechner("Liste.md", "- [ ] rechner\n");
+        hochladen();
+        assertFalse(a.nebenbei());
+        assertEquals("- [ ] handy\n", a.lesen("Liste.md").inhalt());
+        assertEquals("- [ ] rechner", beimServer("Liste.md"));
+        assertEquals(1, a.holen().konflikte().size());
+    }
+
+    @Test
+    void eingangHebtGeteiltesAuf() throws Exception {
+        Eingang e = new Eingang(temp.resolve("eingang"));
+        assertEquals(0, e.liste().length());
+        e.annehmen("Titel", "https://example.org", List.of(new Eingang.Bild("image/png", () -> new java.io.ByteArrayInputStream(new byte[] {7})), new Eingang.Bild("image/jpeg", () -> {
+            throw new java.io.IOException("weg");
+        })));
+        e.annehmen("", "zwei", List.of());
+        var alle = e.liste();
+        assertEquals(2, alle.length());
+        assertEquals("Titel", alle.getJSONObject(0).getString("titel"));
+        String id = alle.getJSONObject(0).getString("id");
+        assertArrayEquals(new byte[] {7}, Files.readAllBytes(e.datei(id + "/0").ort()));
+        assertEquals("image/jpeg", e.datei(id + "/1").typ());
+        assertEquals(0, Files.size(e.datei(id + "/1").ort()));
+        assertThrows(Fehler.class, () -> e.datei("../token"));
+        assertThrows(Fehler.class, () -> e.datei(id + "/angaben.json"));
+        assertThrows(Fehler.class, () -> e.erledigt(List.of("..")));
+        e.erledigt(List.of(id));
+        assertEquals(1, e.liste().length());
+    }
+
+    @Test
+    void serverBekommtDenSchluesselUndSonstNiemand() throws Exception {
+        String schluessel = "s".repeat(43);
+        List<String> da = new java.util.concurrent.CopyOnWriteArrayList<>();
+        var http = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        http.createContext("/", x -> {
+            String wer = x.getRequestHeaders().getFirst("Authorization");
+            da.add(x.getRequestURI() + " " + wer);
+            String pfad = x.getRequestURI().getPath();
+            byte[] aus = (pfad.endsWith("pdf") ? "%PDF" : "{\"meldung\":\"Nein\"}").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            x.getResponseHeaders().add("Content-Type", pfad.endsWith("pdf") ? "application/pdf" : "application/json");
+            if (pfad.endsWith("weg")) x.getResponseHeaders().add("Location", "/api/fremd");
+            x.sendResponseHeaders(pfad.endsWith("weg") ? 302 : pfad.endsWith("nein") ? 422 : ("Bearer " + schluessel).equals(wer) ? 200 : 401, aus.length);
+            x.getResponseBody().write(aus);
+            x.close();
+        });
+        http.start();
+        try {
+            String ort = "http://127.0.0.1:" + http.getAddress().getPort();
+            Speicher t = new Speicher();
+            Server s = new Server(t, true);
+            assertNull(s.adresse());
+            assertEquals("ungueltig", art(() -> s.verbinden(ort)));
+            assertEquals("ungueltig", art(() -> new Server(t, false).verbinden(ort + "/#" + schluessel)));
+            assertEquals("zugang", art(() -> s.verbinden(ort + "/#" + "x".repeat(43))));
+            assertNull(t.token);
+            s.verbinden(" " + ort + "/#" + schluessel + "\n");
+            assertEquals(ort, new Server(t, true).adresse());
+            da.clear();
+            assertEquals(302, s.rufen("GET", "/api/weg", null).status());
+            assertEquals(List.of("/api/weg Bearer " + schluessel), da);
+            assertEquals("ungueltig", art(() -> s.rufen("GET", "@example.org/api/", null)));
+            assertEquals("%PDF", Files.readString(s.laden("/api/pdf", temp.resolve("export"), "Größe", "pdf")));
+            assertEquals("Nein", assertThrows(Fehler.class, () -> s.laden("/api/nein", temp.resolve("export"), "x", "pdf")).getMessage());
+            s.trennen();
+            assertNull(t.token);
+        } finally {
+            http.stop(0);
+        }
+        assertEquals("fehlt", art(() -> new Server(new Speicher(), true).rufen("GET", "/api/status", null)));
+    }
 }

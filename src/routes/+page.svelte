@@ -568,7 +568,7 @@
 
 	async function exportStand() {
 		const p = pfad;
-		if (p === null || offline || umgebung.app) return;
+		if (p === null || offline || !umgebung.server()) return;
 		const s = await api.exportStatus(p).catch(() => null);
 		if (p === pfad) pdf = s;
 	}
@@ -661,7 +661,7 @@
 		if (!pfad) return;
 		const p = pfad;
 		// Das Fenster muss direkt beim Klick aufgehen, sonst blockt es der Browser.
-		const fenster = format === 'pdf' ? window.open('', '_blank') : null;
+		const fenster = format === 'pdf' && !umgebung.app ? window.open('', '_blank') : null;
 		if (fenster) fenster.document.body.textContent = 'Das PDF wird gesetzt …';
 		pdfLaeuft = true;
 		try {
@@ -671,9 +671,8 @@
 				return;
 			}
 			await api.exportBauen(p, format);
-			const url = api.exportUrl(p, format);
-			if (fenster) fenster.location.href = url;
-			else location.href = url;
+			// In der App geht die Datei gleich an die App, die sie anzeigt.
+			if (!umgebung.app) (fenster ?? window).location.href = api.exportUrl(p, format);
 			await exportStand();
 			if (pdf?.meldung) hinweis = `Exportiert, aber mit Hinweisen:\n${pdf.meldung}`;
 		} catch (e) {
@@ -894,7 +893,7 @@
 				<li>
 					<a href={adresse(p)} aria-current={p === pfad ? 'page' : undefined} onclick={() => (leiste = false)}><Laufname text={name(p)} /></a>
 					{const geteilt = $derived(sync?.geteilt[p])}
-					{#if !umgebung.app}<button class={['teilen', { geteilt: geteilt !== undefined }]} onclick={() => teilenOeffnen(p)} disabled={offline} aria-label="„{name(p)}“ teilen{geteilt ? `, ${geteilt} offen` : geteilt === 0 ? ', ist geteilt' : ''}" title={offline ? NUR_ONLINE : geteilt === undefined ? 'Teilen' : 'Geteilt'}><Symbol name="teilen" />{#if geteilt}<span class="zahl">{geteilt}</span>{/if}</button>{/if}
+					{#if umgebung.server()}<button class={['teilen', { geteilt: geteilt !== undefined }]} onclick={() => teilenOeffnen(p)} disabled={offline} aria-label="„{name(p)}“ teilen{geteilt ? `, ${geteilt} offen` : geteilt === 0 ? ', ist geteilt' : ''}" title={offline ? NUR_ONLINE : geteilt === undefined ? 'Teilen' : 'Geteilt'}><Symbol name="teilen" />{#if geteilt}<span class="zahl">{geteilt}</span>{/if}</button>{/if}
 					<button onclick={() => dialogOeffnen('umbenennen', p)} disabled={offline} aria-label="„{name(p)}“ umbenennen" title={offline ? NUR_ONLINE : 'Umbenennen'}><Symbol name="stift" /></button>
 					<button onclick={() => dialogOeffnen('loeschen', p)} disabled={offline} aria-label="„{name(p)}“ löschen" title={offline ? NUR_ONLINE : 'Löschen'}><Symbol name="eimer" /></button>
 				</li>
@@ -944,10 +943,10 @@
 				<span class="punkt {offline ? '' : sync?.zustand}"></span>{syncText || 'Abgleichen'}
 			</button>
 			<Farbschalter {dunkel} beiWechsel={farbwechsel} />
+			<button class="papierkorb" onclick={() => zeitmaschine?.papierkorb()} disabled={offline} aria-label="Papierkorb" title={offline ? NUR_ONLINE : 'Papierkorb'}><Symbol name="eimer" /></button>
 			{#if umgebung.app}
 				<a class="knopf verbindung" href="/einrichten">Verbindung</a>
 			{:else}
-			<button class="papierkorb" onclick={() => zeitmaschine?.papierkorb()} disabled={offline} aria-label="Papierkorb" title={offline ? NUR_ONLINE : 'Papierkorb'}><Symbol name="eimer" /></button>
 			<a class="knopf schild" href="/sicherheit" aria-label="Sicherheit" title="Anmeldung absichern"><Symbol name="schild" /></a>
 			<form method="POST" action="/logout" onsubmit={abmelden}><button>Abmelden</button></form>
 			{/if}
@@ -970,13 +969,13 @@
 						</button>
 					{/each}
 				</div>
-				{#if !umgebung.app || praesentation}<button class="mehr" popovertarget="aktionen" aria-label="Präsentieren und exportieren"><Symbol name="mehr" /></button>{/if}
+				<button class="mehr" popovertarget="aktionen" aria-label="Präsentieren und exportieren"><Symbol name="mehr" /></button>
 				<div class="aktionen" id="aktionen" popover bind:this={mehr}>
 					{#if praesentation}
 						{@render aktion('praesentieren', 'Präsentieren', 'Als Folien in einem neuen Tab zeigen', () => praesentieren('praesentation'))}
-						{#if !umgebung.app}{@render aktion('drucken', 'Folien-PDF', 'Folien über den Browser als PDF speichern', () => praesentieren('praesentation/druck'))}{/if}
+						{@render aktion('drucken', 'Folien-PDF', 'Folien drucken oder als PDF speichern', () => praesentieren('praesentation/druck'))}
 					{/if}
-					{#if !umgebung.app}
+					{#if umgebung.server()}
 					{@render aktion('vorlage', 'Vorlage', offline ? NUR_ONLINE : 'Vorlage und Schrift wählen', () => vorlagen?.oeffnen(text), offline)}
 					{@render aktion(
 						'pdf',
@@ -986,9 +985,9 @@
 						pdfLaeuft || offline
 					)}
 					{@render aktion('tex', 'TeX', offline ? NUR_ONLINE : undefined, () => exportieren('tex'), pdfLaeuft || offline)}
+					{/if}
 					{@render aktion('fassungen', 'Fassungen', offline ? NUR_ONLINE : 'Frühere Fassungen ansehen und zurückholen', () => zeitmaschine?.fassungen(pfad!, () => text), offline)}
 					{#if offline}<p>Fassungen, Vorlage, PDF und TeX gehen erst wieder mit Netz.</p>{/if}
-					{/if}
 				</div>
 			{:else if aufgabenseite}
 				<div class="titel">
@@ -1034,7 +1033,7 @@
 		{/if}
 
 		{#if pfad}
-			<Schreibflaeche bind:this={flaeche} {pfad} {dunkel} {ansicht} notizen={liste} {praesentation} beiPraesentation={praesentationWechseln} beiVorlage={offline || umgebung.app ? undefined : () => vorlagen?.oeffnen(text)} {beiAenderung} beiSpeichern={abgleichen} />
+			<Schreibflaeche bind:this={flaeche} {pfad} {dunkel} {ansicht} notizen={liste} {praesentation} beiPraesentation={praesentationWechseln} beiVorlage={offline || !umgebung.server() ? undefined : () => vorlagen?.oeffnen(text)} {beiAenderung} beiSpeichern={abgleichen} />
 			{#if erwaehnt.length}
 				<p class="erwaehnt">Erwähnt in: {#each erwaehnt as p, i (p)}{i ? ', ' : ''}<a href={adresse(p)} title={p.replace(/\.md$/i, '')}>{name(p)}</a>{/each}</p>
 			{/if}
@@ -1062,7 +1061,7 @@
 			{dialogArt === 'umbenennen' ? 'Notiz umbenennen' : 'Notiz löschen?'}
 		</h2>
 		{#if dialogArt === 'loeschen'}
-			<p>„{dialogPfad.replace(/\.md$/i, '')}“ verschwindet aus der Liste. Bilder, die nur hier vorkommen, werden mitgelöscht. {#if sync?.geteilt[dialogPfad] !== undefined}Freigabelinks enden damit. {/if}{umgebung.app ? 'In Git bleibt alles erhalten.' : 'Aus dem Papierkorb unten in der Liste holst du alles wieder zurück.'}</p>
+			<p>„{dialogPfad.replace(/\.md$/i, '')}“ verschwindet aus der Liste. Bilder, die nur hier vorkommen, werden mitgelöscht. {#if sync?.geteilt[dialogPfad] !== undefined}Freigabelinks enden damit. {/if}Aus dem Papierkorb unten in der Liste holst du alles wieder zurück.</p>
 			{const verweisen = $derived(erwaehntIn(dialogPfad))}
 			{#if verweisen.length}<p>Links hierher stehen noch in: {verweisen.map(name).join(', ')}.</p>{/if}
 		{:else}

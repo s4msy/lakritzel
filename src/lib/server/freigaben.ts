@@ -178,7 +178,10 @@ export class Freigaben {
 			const da = new Set(await this.#ablage.liste());
 			for (const f of [...this.#alle.values()]) {
 				const lange = f.bis !== null && Date.parse(f.bis) + 30 * TAG < Date.now();
-				if (!da.has(f.pfad) || (lange && !f.gaeste.some(offen))) await this.#weg(f);
+				// Umbenannt wird auch in der App oder am Rechner. Der Link zieht dann mit.
+				const neu = da.has(f.pfad) ? null : await this.#ablage.umgezogen(f.pfad);
+				if (neu && da.has(neu)) await this.#speichern({ ...f, pfad: neu });
+				else if (!da.has(f.pfad) || (lange && !f.gaeste.some(offen))) await this.#weg(f);
 			}
 		});
 	}

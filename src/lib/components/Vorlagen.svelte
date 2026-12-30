@@ -5,6 +5,7 @@
 	import { feldwerte, kopfSetzen, schriftSetzen, schriftVon, vorlageVon, type Feldwert } from '#lib/kopfbereich.ts';
 	import { GRUPPEN, schriftDerVorlage, schriftMit, SCHRIFTEN } from '#lib/schriften.ts';
 	import type { Adresse, Vorlage } from '#lib/typen.ts';
+	import { umgebung } from '#lib/umgebung.ts';
 	import Adressbuch from './Adressbuch.svelte';
 	import Adressfrage from './Adressfrage.svelte';
 	import Adresswahl from './Adresswahl.svelte';
@@ -12,7 +13,7 @@
 	let { beiUebernahme }: { beiUebernahme: (text: string) => void } = $props();
 
 	let dialog: HTMLDialogElement;
-	let zipfeld: HTMLInputElement;
+	let zipfeld = $state<HTMLInputElement>();
 	let liste = $state<Vorlage[]>([]);
 	let text = '';
 	let gewaehlt = $state('standard');
@@ -134,7 +135,7 @@
 			fehler = (e as Error).message;
 		} finally {
 			arbeitet = null;
-			zipfeld.value = '';
+			zipfeld!.value = '';
 		}
 	}
 
@@ -175,7 +176,7 @@
 				<label class="karte">
 					<input type="radio" name="vorlage" value={v.id} checked={v.id === gewaehlt} onchange={() => waehle(v.id)} />
 					{#if v.bild}
-						<img src="/api/templates/{v.id}/preview" alt="" />
+						<img src={api.vorschau(v.id)} alt="" />
 					{:else}
 						<span class="ohnebild" aria-hidden="true">Aa</span>
 					{/if}
@@ -192,7 +193,7 @@
 				{:else if vorlage.quelle}
 					<p class="klein">{vorlage.quelle}</p>
 				{/if}
-				{#if !vorlage.eingebaut}
+				{#if !vorlage.eingebaut && !umgebung.app}
 					<div class="reihe">
 						{#if vorlage.git}
 							<button type="button" disabled={!!arbeitet} onclick={() => installiere('git', () => api.vorlageAusGit(vorlage!.git!.url))}>Aktualisieren</button>
@@ -251,6 +252,7 @@
 		{/if}
 	</form>
 
+	{#if umgebung.app}<p class="klein">Weitere Vorlagen installierst du im Browser auf deinem Lakritzel-Server.</p>{:else}
 	<details>
 		<summary>Weitere Vorlage installieren</summary>
 		<p>Ein ZIP oder ein öffentliches Git-Repo mit einer Pandoc-Vorlage. LaTeX läuft abgeschottet, eine fremde Vorlage sieht also nur die Notiz, die du mit ihr setzt.</p>
@@ -259,9 +261,10 @@
 			<button disabled={!!arbeitet}>{arbeitet === 'git' ? 'Holt …' : 'Holen'}</button>
 		</form>
 		<input class="versteckt" type="file" accept=".zip" tabindex="-1" aria-hidden="true" bind:this={zipfeld}
-			onchange={() => zipfeld.files?.[0] && installiere('zip', () => api.vorlageAusZip(zipfeld.files![0]))} />
-		<button type="button" disabled={!!arbeitet} onclick={() => zipfeld.click()}>{arbeitet === 'zip' ? 'Installiert …' : 'ZIP auswählen'}</button>
+			onchange={() => zipfeld?.files?.[0] && installiere('zip', () => api.vorlageAusZip(zipfeld!.files![0]))} />
+		<button type="button" disabled={!!arbeitet} onclick={() => zipfeld?.click()}>{arbeitet === 'zip' ? 'Installiert …' : 'ZIP auswählen'}</button>
 	</details>
+	{/if}
 
 	{#if fehler}<p class="fehler" role="alert">{fehler}</p>{/if}
 	{#if meldung}<p role="status">{meldung}</p>{/if}

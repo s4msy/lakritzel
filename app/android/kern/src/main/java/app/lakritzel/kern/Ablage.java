@@ -237,7 +237,7 @@ public final class Ablage {
         }
     }
 
-    private static void loeschen(Path wurzel) throws IOException {
+    static void loeschen(Path wurzel) throws IOException {
         if (!Files.exists(wurzel)) return;
         Files.walkFileTree(wurzel, new SimpleFileVisitor<>() {
             @Override
@@ -546,6 +546,46 @@ public final class Ablage {
         return aus.toString(StandardCharsets.UTF_8);
     }
 
+    /* ---------- Frühere Fassungen ---------- */
+
+    /** Die ganze Historie samt allem, was bis eben geschrieben wurde. Null, wenn sie noch der von `bekannt` gleicht. */
+    List<Historie.Eintrag> historie(String bekannt) throws Exception {
+        festhalten(null);
+        String kopf = kopf();
+        if (kopf.equals(bekannt)) return null;
+        return kopf.isEmpty() ? List.of() : Historie.lesen(repo(), ObjectId.fromString(kopf));
+    }
+
+    private static ObjectId fassung(String commit) throws Fehler {
+        if (commit == null || !commit.matches("[0-9a-f]{40}")) throw new Fehler("ungueltig", "Ungültige Fassung");
+        return ObjectId.fromString(commit);
+    }
+
+    /** Inhalt einer Datei, wie er in einem Commit steht. */
+    public byte[] alteDatei(String commit, String rel) throws IOException, Fehler {
+        String p = Pfade.pruefe(rel);
+        ObjectId c = fassung(commit);
+        try (RevWalk w = new RevWalk(repo())) {
+            byte[] daten = blob(w, c, p);
+            if (daten != null) return daten;
+        } catch (org.eclipse.jgit.errors.MissingObjectException | org.eclipse.jgit.errors.IncorrectObjectTypeException e) {
+            // Dann gibt es sie eben nicht.
+        }
+        throw new Fehler("fehlt", "Diese Fassung gibt es nicht mehr");
+    }
+
+    /** Namen aller Dateien, die in einem Commit unter `ordner` lagen. */
+    List<String> alteDateien(String commit, String heim) throws IOException, Fehler {
+        List<String> alle = new ArrayList<>();
+        try (RevWalk w = new RevWalk(repo()); TreeWalk t = new TreeWalk(repo())) {
+            t.addTree(w.parseCommit(fassung(commit)).getTree());
+            t.setRecursive(true);
+            t.setFilter(org.eclipse.jgit.treewalk.filter.PathFilter.create(Pfade.pruefe(heim)));
+            while (t.next()) alle.add(t.getPathString());
+        }
+        return alle;
+    }
+
     /* ---------- Abgleich ---------- */
 
     private static void fetch(Git git, CredentialsProvider anmeldung, Consumer<String> fortschritt) throws GitAPIException {
@@ -701,6 +741,18 @@ public final class Ablage {
         RefUpdate u = repo().updateRef(FERNE + zweig);
         u.setNewObjectId(kopf);
         u.forceUpdate();
+    }
+
+    /**
+     * Abgleich, während niemand hinsieht. Widersprüche bleiben liegen, bis die Oberfläche da ist, denn nur sie kennt die Regeln dafür.
+     * Liefert, ob danach alles beim Git-Server ist.
+     */
+    public boolean nebenbei() throws Exception {
+        for (int versuch = 0; repo != null && versuch < 3; versuch++) {
+            if (!holen().konflikte().isEmpty()) return false;
+            if (senden()) return true;
+        }
+        return false;
     }
 
     /** Liegt hier noch etwas, das der Git-Server nicht hat? */

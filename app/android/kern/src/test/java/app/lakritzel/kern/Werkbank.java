@@ -25,21 +25,11 @@ public final class Werkbank {
         Path oberflaeche = Path.of(System.getenv().getOrDefault("OBERFLAECHE", "../../build")).toRealPath();
         Path daten = Files.createDirectories(Path.of(System.getenv().getOrDefault("DATEN", "build/werkbank")));
         int port = Integer.parseInt(System.getenv().getOrDefault("PORT", "4173"));
-        Path geheim = daten.resolve("token");
-        Tresor tresor = new Tresor() {
-            @Override
-            public String lesen() throws IOException {
-                return Files.exists(geheim) ? Files.readString(geheim) : null;
-            }
-
-            @Override
-            public void schreiben(String token) throws IOException {
-                if (token == null) Files.deleteIfExists(geheim);
-                else Files.writeString(geheim, token);
-            }
-        };
+        Server server = new Server(imKlartext(daten.resolve("server")), true);
+        Tresor tresor = imKlartext(daten.resolve("token"));
         Ablage ablage = new Ablage(daten.resolve("notizen"), tresor, true);
-        Rufe rufe = new Rufe(ablage);
+        Eingang eingang = new Eingang(daten.resolve("eingang"));
+        Rufe rufe = new Rufe(ablage, eingang, server);
         HttpServer s = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
         s.setExecutor(Executors.newCachedThreadPool());
         s.createContext("/kern/", x -> {
@@ -68,6 +58,30 @@ public final class Werkbank {
                 sende(x, 404, "text/plain", new byte[0]);
             }
         });
+        s.createContext("/alt/", x -> {
+            try {
+                String[] t = x.getRequestURI().getPath().split("/", 4);
+                sende(x, 200, art(Path.of(t[3])), ablage.alteDatei(t[2], t[3]));
+            } catch (Exception e) {
+                sende(x, 404, "text/plain", new byte[0]);
+            }
+        });
+        s.createContext("/eingang/", x -> {
+            try {
+                Eingang.Datei d = eingang.datei(x.getRequestURI().getPath().substring(9));
+                sende(x, 200, d.typ(), Files.readAllBytes(d.ort()));
+            } catch (Exception e) {
+                sende(x, 404, "text/plain", new byte[0]);
+            }
+        });
+        s.createContext("/server/", x -> {
+            try {
+                Server.Antwort a = server.rufen("GET", x.getRequestURI().toString().substring(7), null);
+                sende(x, a.status(), a.typ(), a.daten());
+            } catch (Exception e) {
+                sende(x, 404, "text/plain", new byte[0]);
+            }
+        });
         s.createContext("/", x -> {
             Path p = oberflaeche.resolve(x.getRequestURI().getPath().substring(1)).normalize();
             if (!p.startsWith(oberflaeche) || !Files.isRegularFile(p)) p = oberflaeche.resolve("index.html");
@@ -75,6 +89,21 @@ public final class Werkbank {
         });
         s.start();
         System.out.println("Lakritzel-App am Rechner: http://localhost:" + port);
+    }
+
+    private static Tresor imKlartext(Path datei) {
+        return new Tresor() {
+            @Override
+            public String lesen() throws IOException {
+                return Files.exists(datei) ? Files.readString(datei) : null;
+            }
+
+            @Override
+            public void schreiben(String geheimnis) throws IOException {
+                if (geheimnis == null) Files.deleteIfExists(datei);
+                else Files.writeString(datei, geheimnis);
+            }
+        };
     }
 
     private static String art(Path p) {

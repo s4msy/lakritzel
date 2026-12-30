@@ -88,6 +88,7 @@ export const api = {
 	stoerung: (meldung: string) => ruf<object>('/api/report', 'POST', { meldung }, { frist: 8_000, keepalive: true }),
 	abgleichen: () => ruf<Serverstand>('/api/sync', 'POST'),
 	vorlagen: () => ruf<Vorlage[]>('/api/templates'),
+	vorschau: (id: string) => `/api/templates/${id}/preview`,
 	vorlageAusGit: (url: string) => ruf<{ id: string }>('/api/templates', 'POST', { url }),
 	vorlageAusZip: (zip: File) => {
 		const daten = new FormData();

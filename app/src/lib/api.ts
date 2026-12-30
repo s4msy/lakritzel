@@ -3,13 +3,15 @@ import { BILDORDNER, VERWEISE } from '#lib/constants.ts';
 import { enthalten } from '#lib/enthalten.ts';
 import { genannt } from '#lib/genannt.ts';
 import { hakenVereinen } from '#lib/haken.ts';
-import { bildname, pruefeNotizPfad } from '#lib/pfade.ts';
+import { bilderVon, bildUmbenennen, type Eintrag, fassungenVon, geloeschteVon } from '#lib/historie.ts';
+import { alsUrl, bildname, pruefeNotizPfad } from '#lib/pfade.ts';
 import { MINUTE } from '#lib/takt.ts';
-import type { Adressbuch, Fassung, Serverstand, SpeicherErgebnis } from '#lib/typen.ts';
+import type { Adressbuch, Altfassung, Bescheid, ExportStatus, Fassung, Freigabe, Serverstand, SpeicherErgebnis, Vorlage, Vorschlag } from '#lib/typen.ts';
 import { ordnerVon, verweiseAnpassen, wegeAnpassen } from '#lib/verknuepfung.ts';
 import { ApiFehler, type api as Original } from '../../../src/lib/api.ts';
 import { gitAbgleich } from './abgleich.ts';
-import { KernFehler, ruf as kernruf } from './bruecke.ts';
+import { dateiOeffnen, KernFehler, ruf as kernruf } from './bruecke.ts';
+import { server } from './verbunden.ts';
 
 export { ApiFehler, ohneVerbindung } from '../../../src/lib/api.ts';
 
@@ -57,6 +59,8 @@ export function abgleichen(): Promise<Serverstand> {
 		try {
 			const { kopien } = await gitAbgleich(kernruf);
 			const konflikte = [...new Set([...stand.konflikte, ...kopien.filter((k) => /\.md$/i.test(k))])].slice(-20);
+			// Zieht der Server gleich nach, stimmen dort auch die Links für Gäste.
+			void gaesteAnsehen('POST');
 			stand = { ...stand, zustand: 'aktuell', fehler: null, letzter: new Date().toISOString(), konflikte };
 		} catch (e) {
 			// Ohne Netz ist nichts kaputt, es wartet nur.
@@ -75,12 +79,14 @@ export const wegwischen = () => void (stand.zustand === 'offen' && abgleichen())
 /** Nach dem Trennen beginnt alles von vorn. */
 export function vergessen() {
 	clearTimeout(timer);
+	historie = { kopf: '', log: [] };
 	stand = { ...stand, zustand: 'offen', stand: '', letzter: null, fehler: null, konflikte: [] };
 	zuletzt = 0;
 }
 
 async function status(): Promise<Serverstand> {
 	if (!stand.stand) stand = { ...stand, stand: await kopf() };
+	if (server.adresse && Date.now() - gefragt > GAESTE) void gaesteAnsehen('GET');
 	if (!lauf && zuletzt && Date.now() - zuletzt > NACHSEHEN) void abgleichen();
 	return stand;
 }
@@ -167,24 +173,173 @@ async function loeschen(pfad: string): Promise<object> {
 	return {};
 }
 
-async function bildHochladen(bild: File): Promise<{ pfad: string }> {
-	if (bild.type !== 'image/png' && bild.type !== 'image/jpeg') throw new ApiFehler(400, 'Nur PNG und JPG lassen sich ablegen');
+/** Legt ein Bild im Repo ab. Der Pfad kann eine Nummer bekommen, wenn dort schon ein anderes liegt. */
+export async function bildAblegen(wunsch: string, bild: Blob): Promise<string> {
 	const url = await new Promise<string>((ok, fehler) => {
 		const leser = new FileReader();
 		leser.onload = () => ok(leser.result as string);
 		leser.onerror = () => fehler(leser.error);
 		leser.readAsDataURL(bild);
 	});
-	const pfad = `${BILDORDNER}/${bildname(bild.name)}.${bild.type === 'image/png' ? 'png' : 'jpg'}`;
-	const r = await ruf<{ pfad: string }>('bild', { pfad, daten: url.slice(url.indexOf(',') + 1) });
+	const { pfad } = await ruf<{ pfad: string }>('bild', { pfad: wunsch, daten: url.slice(url.indexOf(',') + 1) });
 	geaendert();
-	return r;
+	return pfad;
+}
+
+async function bildHochladen(bild: File): Promise<{ pfad: string }> {
+	if (bild.type !== 'image/png' && bild.type !== 'image/jpeg') throw new ApiFehler(400, 'Nur PNG und JPG lassen sich ablegen');
+	return { pfad: await bildAblegen(`${BILDORDNER}/${bildname(bild.name)}.${bild.type === 'image/png' ? 'png' : 'jpg'}`, bild) };
+}
+
+/* ---------- Frühere Fassungen und Papierkorb, Gegenstück zu src/lib/server/ablage.ts ---------- */
+
+/** So heißt Lakritzel in seinen eigenen Commits (Ablage.java, ICH). */
+const ICH = 'Lakritzel <lakritzel@localhost>';
+
+let historie: { kopf: string; log: Eintrag[] } = { kopf: '', log: [] };
+
+/** Die Historie samt allem, was bis eben geschrieben wurde */
+async function log(): Promise<Eintrag[]> {
+	const neu = await ruf<{ kopf: string; log: Eintrag[] | null }>('historie', { bekannt: historie.kopf || null });
+	if (neu.log) historie = { kopf: neu.kopf, log: neu.log };
+	return historie.log;
+}
+
+/** Name, unter dem Git einen Text ablegt */
+async function blobHash(text: string): Promise<string> {
+	const daten = new TextEncoder().encode(text);
+	const kopf = new TextEncoder().encode(`blob ${daten.length}\0`);
+	const alles = new Uint8Array(kopf.length + daten.length);
+	alles.set(kopf);
+	alles.set(daten, kopf.length);
+	return [...new Uint8Array(await crypto.subtle.digest('SHA-1', alles))].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function fassungen(pfad: string): Promise<Altfassung[]> {
+	const alle = await log();
+	return fassungenVon(alle, pfad, await blobHash((await lesen(pfad)).inhalt), ICH);
+}
+
+async function geloeschte(): Promise<Altfassung[]> {
+	const alle = await log();
+	return geloeschteVon(alle, Object.keys(await verzeichnis()), ICH).filter((f) => {
+		try {
+			return pruefeNotizPfad(f.pfad) === f.pfad;
+		} catch {
+			return false;
+		}
+	});
+}
+
+/** Die Wege zu den Bildern passen zum heutigen Ort. */
+async function alteFassung(pfad: string, f: Altfassung): Promise<{ inhalt: string }> {
+	const { inhalt } = await ruf<{ inhalt: string }>('alteNotiz', { commit: f.commit, pfad: f.pfad });
+	return { inhalt: wegeAnpassen(inhalt, f.pfad, pfad) };
+}
+
+/** Legt fehlende Bilder einer früheren Fassung wieder ab. Liefert den Text, in dem ihre Namen stimmen. */
+async function bilderHolen(pfad: string, commit: string, inhalt: string): Promise<string> {
+	const { pfade } = await ruf<{ pfade: string[] }>('alteDateien', { commit, ordner: BILDORDNER });
+	let text = inhalt;
+	for (const [name, datei] of bilderVon(pfad, inhalt, new Set(pfade))) {
+		const jetzt = (await ruf<{ pfad: string }>('altesBild', { commit, pfad: datei })).pfad;
+		// Unter dem Namen liegt inzwischen ein anderes Bild.
+		if (jetzt !== datei) text = bildUmbenennen(text, name, name.replace(/[^/]*$/, jetzt.slice(jetzt.lastIndexOf('/') + 1)));
+	}
+	return text;
+}
+
+/** Der jetzige Stand kommt in die Historie, die Bilder kommen zurück. Den Text setzt der Editor ein. */
+async function fassungHolen(pfad: string, f: Altfassung): Promise<{ inhalt: string }> {
+	const { inhalt } = await alteFassung(pfad, f);
+	await ruf('festhalten');
+	const text = await bilderHolen(pfad, f.commit, inhalt);
+	geaendert();
+	return { inhalt: text };
+}
+
+async function wiederherstellen(f: Altfassung): Promise<{ pfad: string }> {
+	const { pfad, commit } = f;
+	if (pfad in (await verzeichnis())) throw new ApiFehler(409, 'Unter diesem Namen gibt es schon wieder eine Notiz');
+	const { inhalt } = await alteFassung(pfad, f);
+	await ruf('festhalten');
+	const { da } = await schreiben(pfad, await bilderHolen(pfad, commit, inhalt), null);
+	if (da) throw new ApiFehler(409, 'Unter diesem Namen gibt es schon wieder eine Notiz');
+	await ruf('festhalten', { betreff: `Zurückgeholt: ${pfad}` });
+	geaendert();
+	return { pfad };
+}
+
+/* ---------- Eigener Lakritzel-Server, wenn einer verbunden ist ---------- */
+
+/** So oft wird gefragt, ob Gäste etwas vorschlagen. */
+const GAESTE = MINUTE;
+let gefragt = 0;
+
+async function rufServer<T = object>(methode: string, pfad: string, daten?: unknown): Promise<T> {
+	const r = await ruf<{ status: number; json: boolean; daten: T & { meldung?: string } }>('server', { methode, pfad, daten });
+	if (r.status < 300 && r.json) return r.daten;
+	// 401 hieße für die Oberfläche: neu anmelden. Das gibt es in der App nicht.
+	throw new ApiFehler(r.status === 401 || r.status < 400 ? 400 : r.status, r.daten?.meldung ?? 'Der Lakritzel-Server hat unerwartet geantwortet.');
+}
+
+/** Merkt sich, was die Gäste tun, und holt, was der Server geändert hat. Fehlt der Server gerade, bleibt es beim letzten Stand. */
+async function gaesteAnsehen(methode: 'GET' | 'POST') {
+	if (!server.adresse) return void (stand = { ...stand, geteilt: {} });
+	gefragt = Date.now();
+	const dort = await rufServer<Serverstand>(methode, methode === 'GET' ? '/api/status' : '/api/sync').catch(() => null);
+	if (dort) stand = { ...stand, geteilt: dort.geteilt };
+}
+
+/** Der Server kennt nur, was in Git steht. Vor PDF und Teilen muss die Notiz deshalb erst dorthin. */
+async function zumServer(pfad?: string) {
+	const hier = await abgleichen();
+	if (hier.zustand !== 'aktuell') throw new ApiFehler(500, hier.fehler ?? 'Dafür brauchst du Netz: Die Notiz muss erst zum Git-Server.');
+	const dort = await rufServer<Serverstand>('POST', '/api/sync');
+	stand = { ...stand, geteilt: dort.geteilt };
+	if (dort.zustand === 'fehler') throw new ApiFehler(500, `Der Lakritzel-Server kann nicht mit Git abgleichen.\n${dort.fehler}`);
+	if (pfad === undefined) return;
+	const da = await rufServer<Fassung>('GET', `/api/note/${alsUrl(pfad)}`).catch((e) => {
+		if (e instanceof ApiFehler && e.status === 404) return null;
+		throw e;
+	});
+	if (da?.hash !== (await lesen(pfad)).hash) throw new ApiFehler(500, 'Auf dem Lakritzel-Server steht diese Notiz nicht im selben Stand. Benutzt er dasselbe Git-Repo?');
+}
+
+/** Ergebnis des letzten Exports. Es gilt, solange sich der Text nicht ändert. */
+let exportiert: { pfad: string; hash: string; status: ExportStatus } | null = null;
+
+async function exportBauen(pfad: string, format: 'pdf' | 'tex') {
+	await zumServer(pfad);
+	const { hash } = await lesen(pfad);
+	const url = `/api/export/${alsUrl(pfad)}`;
+	const name = pfad.slice(pfad.lastIndexOf('/') + 1).replace(/\.md$/i, '');
+	try {
+		// Gesetzt wird beim Abholen. Das dauert ein paar Sekunden.
+		await dateiOeffnen(`${url}?format=${format}`, name, format);
+	} catch (e) {
+		throw e instanceof KernFehler ? new ApiFehler(500, e.message) : e;
+	}
+	exportiert = { pfad, hash, status: await rufServer<ExportStatus>('GET', url) };
+}
+
+async function exportStatus(pfad: string): Promise<ExportStatus> {
+	const gilt = exportiert?.pfad === pfad && exportiert.hash === (await lesen(pfad)).hash;
+	return gilt ? exportiert!.status : { zustand: 'fehlt', meldung: null };
+}
+
+async function vorschlagEntscheiden(id: string, nr: number, art: Bescheid['art'], v: Vorschlag) {
+	await rufServer('POST', `/api/shares/${id}/guests/${nr}`, { art, alt: v.alt.hash, neu: v.neu.hash });
+	// Der Server hat den Text geändert. Er muss über Git hierher.
+	await zumServer();
+	await abgleichen();
+	return {};
 }
 
 /* ---------- Adressbuch ---------- */
 
-/** Es liegt nur auf diesem Gerät. Das Fach füllt buch.svelte.ts mit dem, was die Aufrufe hier zurückgeben. */
-function adressbuch(): Adressbuch {
+/** Ohne Server liegt es nur auf diesem Gerät. Das Fach füllt buch.svelte.ts mit dem, was die Aufrufe hier zurückgeben. */
+function lokalesBuch(): Adressbuch {
 	try {
 		const d = JSON.parse(localStorage.getItem('adressbuch') ?? '');
 		if (Array.isArray(d.adressen)) return { absender: d.absender ?? null, adressen: d.adressen, schrift: d.schrift ?? null };
@@ -199,7 +354,23 @@ const sortiert = (d: Adressbuch): Adressbuch => ({
 	adressen: [...d.adressen].sort((a, b) => nameVon(a).localeCompare(nameVon(b), 'de', { numeric: true }))
 });
 
-/** Was hier fehlt, gibt es ohne Server nicht. Die Oberfläche bietet es in der App nicht an. */
+/** Mit Server gilt dessen Adressbuch. Die gemerkte Schrift bleibt Sache des Geräts. */
+async function buchRuf(methode: string, pfad: string, daten: unknown, hier: (d: Adressbuch) => Adressbuch): Promise<Adressbuch> {
+	const d = lokalesBuch();
+	if (!server.adresse) return hier(d);
+	const dort = await rufServer<Adressbuch>(methode, `/api/addresses${pfad}`, daten);
+	return { ...dort, schrift: d.schrift ?? dort.schrift };
+}
+
+/** Bringt nach dem Verbinden auf den Server, was hier schon im Adressbuch steht. */
+export async function buchHochladen() {
+	const d = lokalesBuch();
+	const dort = await rufServer<Adressbuch>('GET', '/api/addresses');
+	if (d.absender && !dort.absender) await rufServer('PUT', '/api/addresses', d.absender);
+	for (const { id: _, ...a } of d.adressen) await rufServer('POST', '/api/addresses', a);
+}
+
+/** Was hier fehlt, bietet die Oberfläche in der App nicht an. */
 export const api = {
 	verzeichnis,
 	mehrereLesen,
@@ -208,6 +379,12 @@ export const api = {
 	umbenennen,
 	loeschen,
 	bildHochladen,
+	fassungen,
+	alteFassung,
+	fassungHolen,
+	alteDateien: (commit) => `/alt/${commit}/`,
+	geloeschte,
+	wiederherstellen,
 	status,
 	abgleichen,
 	quittieren: async () => (stand = { ...stand, konflikte: [] }),
@@ -215,21 +392,31 @@ export const api = {
 		console.warn(meldung);
 		return {};
 	},
-	adressbuch: async () => adressbuch(),
-	absenderSpeichern: async (absender) => ({ ...adressbuch(), absender: Object.values(absender).some(Boolean) ? absender : null }),
-	schriftMerken: async (schrift) => ({ ...adressbuch(), schrift }),
-	adresseNeu: async (neu) => {
-		const d = adressbuch();
-		const da = d.adressen.find((a) => gleicheAnschrift(a.anschrift, neu.anschrift));
-		if (da) return { ...d, adressen: d.adressen.map((a) => (a === da ? { ...a, anrede: neu.anrede || a.anrede } : a)) };
-		return sortiert({ ...d, adressen: [...d.adressen, { id: crypto.randomUUID(), ...neu }] });
+	// Ohne Netz gilt das zuletzt geholte.
+	adressbuch: () => buchRuf('GET', '', undefined, (d) => d).catch(lokalesBuch),
+	absenderSpeichern: (absender) => buchRuf('PUT', '', absender, (d) => ({ ...d, absender: Object.values(absender).some(Boolean) ? absender : null })),
+	schriftMerken: async (schrift) => ({ ...lokalesBuch(), schrift }),
+	adresseNeu: (neu) =>
+		buchRuf('POST', '', neu, (d) => {
+			const da = d.adressen.find((a) => gleicheAnschrift(a.anschrift, neu.anschrift));
+			if (da) return { ...d, adressen: d.adressen.map((a) => (a === da ? { ...a, anrede: neu.anrede || a.anrede } : a)) };
+			return sortiert({ ...d, adressen: [...d.adressen, { id: crypto.randomUUID(), ...neu }] });
+		}),
+	adresseAendern: ({ id, ...a }) => buchRuf('PUT', `/${id}`, a, (d) => sortiert({ ...d, adressen: d.adressen.map((x) => (x.id === id ? { id, ...a } : x)) })),
+	adresseLoeschen: (id) => buchRuf('DELETE', `/${id}`, undefined, (d) => ({ ...d, adressen: d.adressen.filter((a) => a.id !== id) })),
+	vorlagen: () => rufServer<Vorlage[]>('GET', '/api/templates'),
+	vorschau: (id) => `/server/api/templates/${id}/preview`,
+	exportStatus,
+	exportBauen,
+	freigaben: (pfad) => rufServer<Freigabe[]>('GET', `/api/shares?note=${encodeURIComponent(pfad)}`),
+	freigeben: async (pfad, recht, tage) => {
+		await zumServer(pfad);
+		return rufServer<Freigabe[]>('POST', '/api/shares', { pfad, recht, tage });
 	},
-	adresseAendern: async (neu) => {
-		const d = adressbuch();
-		return sortiert({ ...d, adressen: d.adressen.map((a) => (a.id === neu.id ? neu : a)) });
+	freigabeBeenden: (id) => rufServer('DELETE', `/api/shares/${id}`),
+	vorschlag: async (id, nr) => {
+		await zumServer();
+		return rufServer<Vorschlag | null>('GET', `/api/shares/${id}/guests/${nr}`);
 	},
-	adresseLoeschen: async (id) => {
-		const d = adressbuch();
-		return { ...d, adressen: d.adressen.filter((a) => a.id !== id) };
-	}
+	vorschlagEntscheiden
 } satisfies Partial<typeof Original>;

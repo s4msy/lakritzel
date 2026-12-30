@@ -8,7 +8,8 @@ import { BILDORDNER, VERWEISE } from '#lib/constants.ts';
 import { enthalten } from '#lib/enthalten.ts';
 import { hakenVereinen } from '#lib/haken.ts';
 import { einbindungen } from './einbindungen.ts';
-import { bilderVon, bildUmbenennen, blobHash, type Eintrag, entziffern, fassungenVon, geloeschteVon, LOG } from './historie.ts';
+import { bilderVon, bildUmbenennen, type Eintrag, fassungenVon, geloeschteVon, nachUmzug } from '#lib/historie.ts';
+import { blobHash, entziffern, LOG } from './historie.ts';
 import { bildname, innerhalb, pruefeNotizPfad, PfadFehler, pruefePfad } from './pfade.ts';
 import { schloss } from './schloss.ts';
 import { verweiseAnpassen, wegeAnpassen } from '#lib/verknuepfung.ts';
@@ -359,6 +360,11 @@ export class Ablage {
 		const log = await this.#log();
 		const heute = await this.#gitText('rev-parse', '--verify', '--quiet', `HEAD:${p}`).catch(() => '');
 		return fassungenVon(log, p, heute, this.#ich);
+	}
+
+	/** Wohin eine Notiz gezogen ist, die es unter diesem Namen nicht mehr gibt. Null: gelöscht oder nie dagewesen. */
+	async umgezogen(rel: string): Promise<string | null> {
+		return nachUmzug(await this.#gelesen(), rel);
 	}
 
 	async geloeschte(): Promise<Altfassung[]> {

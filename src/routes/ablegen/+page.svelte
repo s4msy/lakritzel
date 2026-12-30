@@ -4,13 +4,12 @@
 	import { Abgleich } from '#lib/abgleich.ts';
 	import { ApiFehler, ohneVerbindung } from '#lib/api.ts';
 	import { aufbereiten } from '#lib/bild.ts';
-	import { Eingang } from '#lib/eingang.ts';
 	import { alsMarkdown, anhaengen, type Fundstueck, namensvorschlag, zerlegen } from '#lib/geteilt.ts';
 	import { verweisZu } from '#lib/kritzeln/dialog.ts';
-	import { Lager } from '#lib/lager.ts';
 	import { pruefeNotizPfad } from '#lib/pfade.ts';
 	import { spaeterSenden } from '#lib/spaeter.ts';
 	import { imNamen, suchwoerter } from '#lib/suche.ts';
+	import { umgebung } from '#lib/umgebung.ts';
 
 	/** Mehr nimmt der Server nicht an. */
 	const BILD_MAX = 20 * 1024 * 1024;
@@ -20,9 +19,9 @@
 		vorschau: string;
 	}
 
-	const lager = new Lager();
+	const lager = umgebung.neuesLager();
 	const abgleich = new Abgleich(lager);
-	const eingang = new Eingang();
+	const eingang = umgebung.neuerEingang();
 
 	let schluessel: IDBValidKey[] = [];
 	let texte = $state.raw<Fundstueck[]>([]);
@@ -175,7 +174,7 @@
 		<p>Es steht jetzt in „{kurzname(fertig.pfad)}“.</p>
 		<p class="klein" role="status">
 			{#if fertig.stand === 'sendet'}Wird übertragen …
-			{:else if fertig.stand === 'da'}Übertragen. Du kannst zurück zur anderen App.
+			{:else if fertig.stand === 'da'}{umgebung.app ? 'Gespeichert' : 'Übertragen'}. Du kannst zurück zur anderen App.
 			{:else if fertig.stand === 'spaeter'}Kein Netz. Es liegt sicher auf diesem Gerät und geht hinaus, sobald wieder Netz da ist.
 			{:else if fertig.stand === 'anmelden'}Es liegt sicher auf diesem Gerät. Zum Übertragen <a href="/login">melde dich bitte neu an</a>.{/if}
 		</p>

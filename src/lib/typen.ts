@@ -145,6 +145,14 @@ export interface GastSyncErgebnis {
 	verlauf: Verlaufseintrag[];
 }
 
+/** Eine Android-App, die diesen Server mitbenutzt */
+export interface Appzugang {
+	id: string;
+	name: string;
+	angelegt: string;
+	zuletzt: string | null;
+}
+
 export interface Passkey {
 	id: string;
 	name: string;

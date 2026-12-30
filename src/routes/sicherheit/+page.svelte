@@ -53,9 +53,9 @@
 		};
 	};
 
-	async function kopieren() {
+	async function kopieren(was: string) {
 		try {
-			await navigator.clipboard.writeText(codetext);
+			await navigator.clipboard.writeText(was);
 			kopiert = true;
 		} catch {
 			// Ohne HTTPS gibt es keine Zwischenablage, die Codes lassen sich auch markieren.
@@ -122,7 +122,7 @@
 				<ol class="codes">{#each form.codes as c (c)}<li>{c}</li>{/each}</ol>
 				<div class="reihe">
 					<button class="haupt" onclick={herunterladen}>Herunterladen</button>
-					<button onclick={kopieren}>{kopiert ? 'Kopiert ✓' : 'Kopieren'}</button>
+					<button onclick={() => kopieren(codetext)}>{kopiert ? 'Kopiert ✓' : 'Kopieren'}</button>
 				</div>
 			</div>
 		{/if}
@@ -153,9 +153,38 @@
 		{#if form?.fehler}<p class="fehler" role="alert">{form.fehler}</p>{/if}
 	</section>
 
+	<section aria-labelledby="apps">
+		<h2 id="apps">Android-App</h2>
+		<p>Die App gleicht deine Notizen selbst mit Git ab. Für PDF, Vorlagen, Gäste und das Adressbuch kann sie diesen Server mitbenutzen.</p>
+		{#if form?.appcode}
+			<div class="kasten">
+				<p>Füge diesen Verbindungscode in der App unter „Verbindung“ ein. Er erscheint nur jetzt und gilt wie ein Schlüssel.</p>
+				<p><code>{form.appcode}</code></p>
+				<button class="haupt" onclick={() => kopieren(form.appcode)}>{kopiert ? 'Kopiert ✓' : 'Kopieren'}</button>
+			</div>
+		{/if}
+		{#if data.apps.length}
+			<ul>
+				{#each data.apps as a (a.id)}
+					<li>
+						<span class="wer">
+							<strong>{a.name}</strong>
+							<small>angelegt {datum(a.angelegt)}, {a.zuletzt ? `zuletzt benutzt ${datum(a.zuletzt)}` : 'noch nicht benutzt'}</small>
+						</span>
+						{@render heikel('appWeg', 'Trennen', 'Wirklich trennen?', a.id)}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+		<form method="POST" action="?/appDazu" class="reihe" {@attach enhance(absenden)}>
+			<label>Name des Handys<input name="name" maxlength="60" placeholder="Android-App" /></label>
+			<button>App verbinden</button>
+		</form>
+	</section>
+
 	<section aria-labelledby="geraete">
 		<h2 id="geraete">Gerät verloren?</h2>
-		<p>Entferne oben seinen Passkey und melde dann alle anderen Geräte ab. War deine Authenticator-App darauf, richte sie oben neu ein. Notizen, die auf dem Gerät gespeichert sind, löscht das nicht.</p>
+		<p>Entferne oben seinen Passkey und seine App und melde dann alle anderen Geräte ab. War deine Authenticator-App darauf, richte sie oben neu ein. Notizen, die auf dem Gerät gespeichert sind, löscht das nicht.</p>
 		{@render heikel('andereAbmelden', 'Alle anderen Geräte abmelden', 'Wirklich abmelden?')}
 	</section>
 </main>

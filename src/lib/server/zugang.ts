@@ -1,7 +1,7 @@
-import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { Passkey } from '#lib/typen.ts';
+import type { Appzugang, Passkey } from '#lib/typen.ts';
 import { schloss } from './schloss.ts';
 import { neuesGeheimnis, pruefeTotp } from './totp.ts';
 
@@ -10,6 +10,14 @@ export interface PasskeyEintrag extends Passkey {
 	schluessel: string;
 	zaehler: number;
 	transports?: string[];
+}
+
+/** Eine Android-App, die diesen Server für PDF und Gäste mitbenutzt */
+export interface AppEintrag extends Appzugang {
+	/** SHA-256 des Schlüssels. Er selbst steht nur in der App. */
+	abdruck: string;
+	/** Gehört zu diesem Passwort. Ein neues macht den Schlüssel ungültig. */
+	pw: string;
 }
 
 interface Daten {
@@ -22,6 +30,8 @@ interface Daten {
 	totp: { geheimnis: string; seit: string; letzter: number } | null;
 	/** SHA-256 der unbenutzten Notfallcodes */
 	notfall: string[];
+	/** Fehlt in Dateien aus der Zeit vor 0.20. */
+	apps?: AppEintrag[];
 }
 
 export type Codeurteil = { art: 'richtig'; notfall: boolean } | { art: 'falsch' } | { art: 'gesperrt'; minuten: number };
@@ -100,7 +110,39 @@ export class Zugang {
 	}
 
 	alleAbmelden(): Promise<void> {
-		return this.#einzeln(() => this.#speichern({ ...this.#d, stand: zufall(12) }));
+		return this.#einzeln(() => this.#speichern({ ...this.#d, stand: zufall(12), apps: [] }));
+	}
+
+	/* ---------- Android-Apps ---------- */
+
+	apps(pw: string): Appzugang[] {
+		return (this.#d.apps ?? []).filter((a) => a.pw === pw).map(({ id, name, angelegt, zuletzt }) => ({ id, name, angelegt, zuletzt }));
+	}
+
+	/** Liefert den Schlüssel. Er ist nur dieses eine Mal zu haben. */
+	appDazu(name: string, pw: string): Promise<string> {
+		return this.#einzeln(async () => {
+			const schluessel = zufall(32);
+			const neu = { id: zufall(9), name: name.trim().slice(0, 60) || 'Android-App', angelegt: new Date().toISOString(), zuletzt: null, abdruck: abdruck(schluessel), pw };
+			await this.#speichern({ ...this.#d, apps: [...(this.#d.apps ?? []).filter((a) => a.pw === pw), neu] });
+			return schluessel;
+		});
+	}
+
+	appWeg(id: string): Promise<void> {
+		return this.#einzeln(() => this.#speichern({ ...this.#d, apps: (this.#d.apps ?? []).filter((a) => a.id !== id) }));
+	}
+
+	/** Gehört der Schlüssel zu einer App? Wann sie zuletzt da war, steht auf den Tag genau dabei. */
+	pruefeApp(schluessel: string, pw: string): boolean {
+		const wer = Buffer.from(abdruck(schluessel));
+		const da = (this.#d.apps ?? []).find((a) => a.pw === pw && timingSafeEqual(Buffer.from(a.abdruck), wer));
+		if (!da) return false;
+		const heute = new Date().toISOString();
+		if (da.zuletzt?.slice(0, 10) !== heute.slice(0, 10)) {
+			void this.#einzeln(() => this.#speichern({ ...this.#d, apps: (this.#d.apps ?? []).map((a) => (a.id === da.id ? { ...a, zuletzt: heute } : a)) })).catch((e) => console.error('Appzugang:', e));
+		}
+		return true;
 	}
 
 	/* ---------- Passkeys ---------- */

@@ -13,9 +13,13 @@ import org.json.JSONObject;
 /** Was die Oberfläche von der Ablage verlangen kann (app/src/lib/bruecke.ts). Das Token kommt nur herein, nie heraus. */
 public final class Rufe {
     private final Ablage ablage;
+    private final Eingang eingang;
+    private final Server server;
 
-    public Rufe(Ablage ablage) {
+    public Rufe(Ablage ablage, Eingang eingang, Server server) {
         this.ablage = ablage;
+        this.eingang = eingang;
+        this.server = server;
     }
 
     private static String text(JSONObject d, String name) {
@@ -50,15 +54,39 @@ public final class Rufe {
         return new JSONObject().put("kopf", z.kopf()).put("fremd", z.fremd()).put("konflikte", konflikte).put("kopien", new JSONArray(z.kopien()));
     }
 
+    private static JSONArray historie(java.util.List<Historie.Eintrag> log) throws JSONException {
+        JSONArray alle = new JSONArray();
+        for (Historie.Eintrag e : log) {
+            JSONArray schritte = new JSONArray();
+            for (Historie.Schritt s : e.schritte()) {
+                JSONObject o = new JSONObject().put("art", s.art()).put("pfad", s.pfad()).put("blob", s.blob()).put("blobDavor", s.blobDavor());
+                if (s.vorher() != null) o.put("vorher", s.vorher());
+                schritte.put(o);
+            }
+            alle.put(new JSONObject().put("commit", e.commit()).put("eltern", e.eltern()).put("zeit", e.zeit()).put("name", e.name())
+                    .put("email", e.email()).put("betreff", e.betreff()).put("schritte", schritte));
+        }
+        return alle;
+    }
+
     public JSONObject ausfuehren(String methode, JSONObject d, Consumer<String> fortschritt) throws Exception {
         JSONObject aus = new JSONObject();
         switch (methode) {
             case "stand" -> {
                 aus.put("eingerichtet", ablage.eingerichtet());
-                if (ablage.eingerichtet()) aus.put("adresse", ablage.adresse()).put("kopf", ablage.kopf());
+                if (ablage.eingerichtet()) aus.put("adresse", ablage.adresse()).put("kopf", ablage.kopf()).put("server", oderNull(server.adresse()));
             }
             case "einrichten" -> ablage.einrichten(text(d, "adresse"), text(d, "token"), fortschritt);
-            case "trennen" -> ablage.trennen();
+            case "trennen" -> {
+                ablage.trennen();
+                eingang.leeren();
+                server.trennen();
+            }
+            case "serverVerbinden" -> server.verbinden(text(d, "code"));
+            case "serverTrennen" -> server.trennen();
+            case "server" -> aus = server.json(text(d, "methode"), text(d, "pfad"), d.isNull("daten") ? null : d.get("daten").toString());
+            case "geteilt" -> aus.put("sendungen", eingang.liste());
+            case "erledigt" -> eingang.erledigt(liste(d, "ids"));
             case "ungesendet" -> aus.put("ungesendet", ablage.ungesendet());
             case "verzeichnis" -> aus.put("hashes", new JSONObject(ablage.verzeichnis()));
             case "lesen" -> aus = fassung(ablage.lesen(text(d, "pfad")));
@@ -77,6 +105,13 @@ public final class Rufe {
             case "umbenennen" -> ablage.umbenennen(text(d, "pfad"), text(d, "nach"));
             case "loeschen" -> ablage.loeschen(text(d, "pfad"), liste(d, "bilder"));
             case "festhalten" -> ablage.festhalten(text(d, "betreff"));
+            case "historie" -> {
+                java.util.List<Historie.Eintrag> log = ablage.historie(text(d, "bekannt"));
+                aus.put("kopf", ablage.kopf()).put("log", log == null ? JSONObject.NULL : historie(log));
+            }
+            case "alteNotiz" -> aus.put("inhalt", new String(ablage.alteDatei(text(d, "commit"), text(d, "pfad")), java.nio.charset.StandardCharsets.UTF_8));
+            case "alteDateien" -> aus.put("pfade", new JSONArray(ablage.alteDateien(text(d, "commit"), text(d, "ordner"))));
+            case "altesBild" -> aus.put("pfad", ablage.bild(text(d, "pfad"), ablage.alteDatei(text(d, "commit"), text(d, "pfad"))));
             case "holen" -> aus = stand(ablage.holen());
             case "zusammenfuehren" -> {
                 Map<String, Ablage.Loesung> loesungen = new HashMap<>();

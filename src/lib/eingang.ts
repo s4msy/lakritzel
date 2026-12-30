@@ -28,6 +28,13 @@ const antwort = <T>(r: IDBRequest<T>) =>
 		r.onerror = () => fehler(r.error);
 	});
 
+/** Pfad für ein geteiltes Foto. Weil ihn der Inhalt bestimmt, trägt ihn kein anderes Bild. */
+export async function fotoPfad(bild: Blob): Promise<string> {
+	const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', await bild.arrayBuffer()));
+	const kurz = [...hash.slice(0, 5)].map((b) => b.toString(16).padStart(2, '0')).join('');
+	return `${BILDORDNER}/foto-${new Date().toISOString().slice(0, 10)}-${kurz}.${bild.type === 'image/png' ? 'png' : 'jpg'}`;
+}
+
 /**
  * Nimmt an, was andere Apps teilen, bis es in einer Notiz steht, und hält abgelegte Fotos fest, bis der Server sie hat.
  * Eine eigene Datenbank, weil eine neue Fassung von „lakritzel“ ältere, noch laufende Programmstände aussperrte.
@@ -105,10 +112,8 @@ export class Eingang {
 
 	/** Merkt ein PNG oder JPG zum Senden vor und nennt den Pfad, unter dem es im Notiz-Repo liegen wird. */
 	async bildVormerken(bild: File): Promise<string> {
-		const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', await bild.arrayBuffer()));
-		const kurz = [...hash.slice(0, 5)].map((b) => b.toString(16).padStart(2, '0')).join('');
-		// Der Server behält diesen Namen bei, weil ihn der Inhalt bestimmt und kein anderes Bild ihn trägt.
-		const pfad = `${BILDORDNER}/foto-${new Date().toISOString().slice(0, 10)}-${kurz}.${bild.type === 'image/png' ? 'png' : 'jpg'}`;
+		// Der Server behält diesen Namen bei.
+		const pfad = await fotoPfad(bild);
 		await this.#tue(BILDER, 'readwrite', (l) => l.put({ pfad, daten: bild } satisfies Bild));
 		return pfad;
 	}

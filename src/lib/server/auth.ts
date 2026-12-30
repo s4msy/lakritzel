@@ -55,6 +55,27 @@ export async function ausweisLesen(token: string | undefined, zweck: Zweck): Pro
 	}
 }
 
+/** Ein Schlüssel wird erst hier an das heutige Passwort gebunden. */
+export const apps = {
+	liste: () => zugang.apps(fingerabdruck),
+	dazu: (name: string) => zugang.appDazu(name, fingerabdruck)
+};
+
+/** Mehr darf die Android-App nicht. Notizen schreibt sie über Git, und an die Anmeldung kommt sie nie heran. */
+const FUER_APPS: [methoden: string, pfad: RegExp][] = [
+	['GET', /^\/api\/(?:status|note\/.+|export\/.+|templates|templates\/[^/]+\/preview)$/],
+	['POST', /^\/api\/sync$/],
+	['GET POST DELETE', /^\/api\/shares(?:\/.+)?$/],
+	['GET POST PUT DELETE', /^\/api\/addresses(?:\/.+)?$/]
+];
+
+/** Weist sich hier eine Android-App aus? Null: Es ist keine. */
+export function appAnfrage(request: Request, pfad: string): boolean | null {
+	const schluessel = /^Bearer ([\w-]{43})$/.exec(request.headers.get('Authorization') ?? '')?.[1];
+	if (!schluessel) return null;
+	return FUER_APPS.some(([m, p]) => m.split(' ').includes(request.method) && p.test(pfad)) && zugang.pruefeApp(schluessel, fingerabdruck);
+}
+
 export async function anmelden(cookies: Cookies, sicher: boolean) {
 	cookies.delete(COOKIE_CODE, { path: '/login' });
 	cookies.set(COOKIE, await ausweis('sitzung', `${TAGE}d`), {

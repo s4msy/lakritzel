@@ -1,7 +1,7 @@
 import { json, redirect } from '@sveltejs/kit';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
-import { sitzung } from '#lib/server/auth.ts';
+import { appAnfrage, sitzung } from '#lib/server/auth.ts';
 import { starten } from '#lib/server/dienste.ts';
 
 export const init: ServerInit = async () => {
@@ -22,6 +22,9 @@ function altesTeilen(pfad: string): Response | null {
 export const handle: Handle = async ({ event, resolve }) => {
 	Object.assign(event.locals, await sitzung(event.cookies));
 	const pfad = event.url.pathname;
+	const app = appAnfrage(event.request, pfad);
+	if (app === false) return json({ meldung: 'Der Lakritzel-Server nimmt die Verbindung dieser App nicht mehr an. Verbinde sie bitte neu.' }, { status: 401 });
+	if (app) event.locals.angemeldet = true;
 	const alt = altesTeilen(pfad);
 	if (alt) return alt;
 	// Freigabelinks weisen sich mit dem Token aus, siehe gastlink.ts.

@@ -1,8 +1,9 @@
 import { json } from '@sveltejs/kit';
-import { ablage, serverstand } from '#lib/server/dienste.ts';
+import { ablage, freigaben, serverstand } from '#lib/server/dienste.ts';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async () => {
-	await ablage.abgleichen();
+	// Wurde eine geteilte Notiz anderswo umbenannt, zieht ihr Link gleich mit um.
+	if ((await ablage.abgleichen()).zustand === 'aktuell') await freigaben.aufraeumen();
 	return json(serverstand());
 };

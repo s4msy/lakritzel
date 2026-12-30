@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto, invalidate } from '$app/navigation';
 	import { buch } from '#lib/buch.svelte.ts';
-	import { abgleichen, vergessen } from '../../lib/api.ts';
+	import { abgleichen, buchHochladen, vergessen } from '../../lib/api.ts';
 	import { fortschritt, KernFehler, ruf } from '../../lib/bruecke.ts';
 
 	let { data } = $props();
@@ -15,6 +15,33 @@
 	let hinweis = $state<string | null>(null);
 	let dialog = $state<HTMLDialogElement>();
 	let trennfehler = $state<string | null>(null);
+
+	let code = $state('');
+	let serverfehler = $state<string | null>(null);
+
+	async function serverVerbinden(e: SubmitEvent) {
+		e.preventDefault();
+		laeuft = true;
+		serverfehler = null;
+		try {
+			await ruf('serverVerbinden', { code });
+			code = '';
+			await invalidate('app:verbindung');
+			await buchHochladen();
+			await buch.laden();
+			void abgleichen();
+		} catch (e) {
+			serverfehler = (e as Error).message;
+		} finally {
+			laeuft = false;
+		}
+	}
+
+	async function serverTrennen() {
+		await ruf('serverTrennen');
+		await invalidate('app:verbindung');
+		void abgleichen();
+	}
 
 	const github = $derived(/^(https?:\/\/)?(www\.)?github\.com(\/|$)/i.test(da.adresse ?? adresse.trim()));
 
@@ -32,12 +59,15 @@
 				void abgleichen();
 			} else {
 				await invalidate('app:verbindung');
-				await goto('/', { replace: true });
+				// Wer zuerst etwas geteilt und dann eingerichtet hat, legt es jetzt ab.
+				const { sendungen } = await ruf<{ sendungen: unknown[] }>('geteilt');
+				await goto(sendungen.length ? '/ablegen' : '/', { replace: true });
 			}
 		} catch (e) {
 			fehler = e instanceof KernFehler && e.art === 'netz' ? `${e.message} Stimmt die Adresse, und hast du Netz?` : (e as Error).message;
 		} finally {
 			taub();
+			schritt = '';
 			laeuft = false;
 		}
 	}
@@ -96,7 +126,7 @@
 			Es wird verschlüsselt gespeichert und nur an diesen Server geschickt.
 		</p>
 		{#if fehler}<p class="fehler" role="alert">{fehler}</p>{/if}
-		<p class="klein" role="status">{laeuft && !dialog?.open ? `${schritt} …` : (hinweis ?? '')}</p>
+		<p class="klein" role="status">{laeuft && schritt ? `${schritt} …` : (hinweis ?? '')}</p>
 		<div class="knoepfe">
 			{#if da.eingerichtet}<a class="knopf" href="/">Zurück</a>{/if}
 			<button class="haupt" disabled={laeuft}>{da.eingerichtet ? 'Token ersetzen' : 'Verbinden'}</button>
@@ -105,8 +135,27 @@
 
 	{#if da.eingerichtet}
 		<section>
+			<h2>Lakritzel-Server</h2>
+			{#if da.server}
+				<p>PDF, Vorlagen, Gäste und Adressbuch laufen über deinen Server:</p>
+				<p class="repo">{da.server}</p>
+				<p>Beim Trennen bleiben Notizen und Freigabelinks erhalten. Den Zugang dieser App kannst du auch auf dem Server unter „Sicherheit“ sperren.</p>
+				<button onclick={serverTrennen} disabled={laeuft}>Server trennen</button>
+			{:else}
+				<p>Betreibst du einen eigenen Lakritzel-Server mit demselben Git-Repo? Dann kann die App auch PDFs erzeugen und Notizen mit Gästen teilen. Ohne ihn geht alles andere trotzdem.</p>
+				<form onsubmit={serverVerbinden}>
+					<label for="code">Verbindungscode</label>
+					<input id="code" type="password" bind:value={code} required autocomplete="off" autocapitalize="none" spellcheck="false" disabled={laeuft} aria-describedby="codehilfe" />
+					<p class="klein" id="codehilfe">Öffne deinen Lakritzel-Server im Browser, tippe unten in der Notizliste auf das Schild und dort auf „App verbinden“.</p>
+					{#if serverfehler}<p class="fehler" role="alert">{serverfehler}</p>{/if}
+					<div class="knoepfe"><button disabled={laeuft}>Server verbinden</button></div>
+				</form>
+			{/if}
+			{#if da.server && serverfehler}<p class="fehler" role="alert">{serverfehler}</p>{/if}
+		</section>
+		<section>
 			<h2>Gerät trennen</h2>
-			<p>Entfernt Notizen, Token und Adressbuch von diesem Gerät. Im Git-Repo bleiben deine Notizen erhalten.</p>
+			<p>Entfernt Notizen, Zugänge und Adressbuch von diesem Gerät. Im Git-Repo bleiben deine Notizen erhalten.</p>
 			<button onclick={() => ((trennfehler = null), dialog?.showModal())} disabled={laeuft}>Trennen …</button>
 		</section>
 	{/if}
@@ -115,7 +164,7 @@
 <dialog bind:this={dialog} aria-labelledby="trenntitel">
 	<form onsubmit={trennen}>
 		<h2 id="trenntitel">Gerät trennen?</h2>
-		<p>Vorher wird noch einmal abgeglichen. Das Adressbuch liegt nur auf diesem Gerät und ist danach weg.</p>
+		<p>Vorher wird noch einmal abgeglichen. {#if !da.server}Das Adressbuch liegt nur auf diesem Gerät und ist danach weg.{/if}</p>
 		{#if trennfehler}<p class="fehler" role="alert">{trennfehler}</p>{/if}
 		<div class="knoepfe">
 			<button type="button" onclick={() => dialog?.close()} disabled={laeuft}>Abbrechen</button>

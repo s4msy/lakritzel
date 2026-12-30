@@ -186,6 +186,12 @@ test('Links enden, ziehen mit um und überstehen einen Neustart', async () => {
 	const nochmal = new Freigaben(path.join(ort, 'f'), ablage);
 	await nochmal.starten();
 	expect((await nochmal.ansehen(f.token, null, null)).titel).toBe('neu');
+	// Umbenannt ohne diesen Server, etwa in der App
+	await ablage.umbenennen('neu.md', 'Ordner/anders.md');
+	await freigaben.aufraeumen();
+	expect(freigaben.zu('Ordner/anders.md')).toHaveLength(1);
+	await ablage.umbenennen('Ordner/anders.md', 'neu.md');
+	await freigaben.umziehen('Ordner/anders.md', 'neu.md');
 	await freigaben.beenden(f.id);
 	await expect(freigaben.ansehen(f.token, null, null)).rejects.toThrow('beendet');
 	const g = await link('lesen', 'neu.md');

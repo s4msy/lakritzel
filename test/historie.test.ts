@@ -5,7 +5,7 @@ import path from 'node:path';
 import { beforeEach, expect, test } from 'vitest';
 import { abschnitte } from '#lib/fassungen.ts';
 import { Ablage, Belegt, NichtGefunden } from '#lib/server/ablage.ts';
-import { bildUmbenennen } from '#lib/server/historie.ts';
+import { bildUmbenennen } from '#lib/historie.ts';
 import { PfadFehler } from '#lib/pfade.ts';
 
 let basis: string;

@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { renderSVG } from 'uqr';
-import { anmelden } from '#lib/server/auth.ts';
+import { anmelden, apps } from '#lib/server/auth.ts';
 import { zugang } from '#lib/server/dienste.ts';
 import { totpAdresse } from '#lib/server/totp.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -21,6 +21,7 @@ export const load: PageServerLoad = ({ locals }) => {
 	verlangeFrisch(locals);
 	return {
 		passkeys: zugang.passkeys.map(({ id, name, angelegt, zuletzt }) => ({ id, name, angelegt, zuletzt })),
+		apps: apps.liste(),
 		totpSeit: zugang.totpSeit,
 		notfallcodes: zugang.notfallcodes
 	};
@@ -31,6 +32,16 @@ export const actions: Actions = {
 		verlangeFrisch(locals);
 		await zugang.passkeyWeg(String((await request.formData()).get('id') ?? ''));
 		return { meldung: 'Passkey entfernt. In deinem Passwortspeicher kannst du ihn jetzt auch löschen.' };
+	},
+	appDazu: async ({ locals, request, url }) => {
+		verlangeFrisch(locals);
+		const schluessel = await apps.dazu(String((await request.formData()).get('name') ?? ''));
+		return { appcode: `${url.origin}/#${schluessel}` };
+	},
+	appWeg: async ({ locals, request }) => {
+		verlangeFrisch(locals);
+		await zugang.appWeg(String((await request.formData()).get('id') ?? ''));
+		return { meldung: 'Die App kommt nicht mehr auf diesen Server. Ihre Notizen gleicht sie weiter mit Git ab.' };
 	},
 	totpBeginnen: ({ locals, url }) => {
 		verlangeFrisch(locals);

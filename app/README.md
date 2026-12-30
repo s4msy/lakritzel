@@ -15,7 +15,10 @@ Derselbe Editor wie im Browser, aber ohne Lakritzel-Server: Die App holt das Not
 - **Dateien:** Jede Notiz ist eine `.md`-Datei im privaten Speicher der App, dazu die ganze Git-Historie. IndexedDB wird nicht benutzt.
 - **Abgleich:** 20 Sekunden nach der letzten Änderung, beim Öffnen, beim Wegwischen und auf Knopfdruck, bei offener App außerdem alle 5 Minuten. Es gelten dieselben Regeln wie auf dem Server: Eine Kopie entsteht nur, wenn sonst Text verloren ginge.
 - **Token:** verschlüsselt mit einem Schlüssel aus dem Schlüsselspeicher von Android. Es geht nur an den eingetragenen Server, nur über HTTPS, und kommt nie zurück in die Oberfläche.
-- **Noch nicht dabei:** PDF, Vorlagen und Gäste (brauchen den Lakritzel-Server), frühere Fassungen und Papierkorb, Teilen-Menü von Android, Abgleich bei geschlossener App.
+- **Bei geschlossener App:** Android startet den Abgleich gleich nach dem Weglegen und danach etwa stündlich, sobald Netz da ist (`Nebenbei.java`). Widersprüche bleiben liegen, bis die App wieder offen ist, denn die Regeln dafür stehen in der Oberfläche.
+- **Teilen-Menü:** `MainActivity` legt Geteiltes in den Eingang (`Eingang.java`), die Seite `/ablegen` fragt nach dem Ziel.
+- **Lakritzel-Server (freiwillig, ab 0.20.0):** für PDF, TeX, Vorlagen, Gäste und Adressbuch. Verbunden wird mit einem Code von dessen Sicherheitsseite, er liegt verschlüsselt wie das Token. Notizen gehen immer über Git: Vor PDF und Teilen gleicht erst die App ab, dann der Server.
+- **Nicht dabei:** die Sprecheransicht (braucht ein zweites Fenster). Vorlagen installieren geht nur im Browser auf dem Server.
 
 Android 14 oder neuer.
 
