@@ -78,7 +78,7 @@ export class Zugang {
 			this.#d = JSON.parse(roh);
 			if (!this.#d.stand || !Array.isArray(this.#d.passkeys)) throw new Error('unvollständig');
 		} catch (e) {
-			throw new Error(`${this.#datei} ist beschädigt (siehe README, „Ausgesperrt“)`, { cause: e });
+			throw new Error(`${this.#datei} ist beschädigt (siehe Handbuch, „Ausgesperrt“)`, { cause: e });
 		}
 	}
 

@@ -44,5 +44,5 @@ export default defineConfig({
 	],
 	resolve: { alias: [{ find: /^#lib\//, replacement: hier('../src/lib/') }] },
 	server: { fs: { allow: [hier('..')] } },
-	build: { cssTarget: ['chrome123'], chunkSizeWarningLimit: 1500 }
+	build: { cssTarget: ['chrome123'], chunkSizeWarningLimit: 1500, license: { fileName: 'lizenzen.md' } }
 });

@@ -3,3 +3,6 @@ build
 .svelte-kit
 data
 .env
+*.apk
+*.jks
+*.p12

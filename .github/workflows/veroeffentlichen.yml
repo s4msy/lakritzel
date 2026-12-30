@@ -1,0 +1,118 @@
+# Ein Tag wie v0.21.0 baut beide Images und die signierte APK und legt daraus einen Release an.
+# Einrichtung und Ablauf: VEROEFFENTLICHEN.md
+name: Veröffentlichen
+
+on:
+  push:
+    tags: ['v*']
+  # Von Hand, falls GitHub einen Tag nicht bemerkt hat: unter „Use workflow from“ den Tag auswählen.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: veroeffentlichen
+
+jobs:
+  pruefen:
+    # Forgejo liest diesen Ordner ebenfalls. Dort soll nichts laufen.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tag, Fassung und Schlüssel passen
+        env:
+          SCHLUESSEL: ${{ secrets.LAKRITZEL_KEYSTORE_BASE64 }}
+          PASSWORT: ${{ secrets.LAKRITZEL_KEYSTORE_PASSWORT }}
+        run: |
+          fassung="v$(jq -r .version package.json)"
+          if [ "$GITHUB_REF" != "refs/tags/$fassung" ]; then
+            echo "::error::package.json sagt $fassung, gestartet wurde aber mit $GITHUB_REF_NAME. Beides muss gleich sein."
+            exit 1
+          fi
+          if [ -z "$SCHLUESSEL" ] || [ -z "$PASSWORT" ]; then
+            echo "::error::Es fehlen die Secrets LAKRITZEL_KEYSTORE_BASE64 und LAKRITZEL_KEYSTORE_PASSWORT, siehe VEROEFFENTLICHEN.md."
+            exit 1
+          fi
+      - uses: actions/setup-node@v7
+        with: { node-version: 26 }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci && npm ci --prefix app
+      # Die PDF-Tests brauchen LaTeX und laufen nur am eigenen Rechner.
+      - run: npm run check && npx vitest run --exclude test/export.test.ts
+      - run: npm run check && npm test
+        working-directory: app
+      - run: ./gradlew -p kern test
+        working-directory: app/android
+
+  images:
+    needs: pruefen
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Bauen und hochladen
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          fassung="${GITHUB_REF_NAME#v}"
+          basis="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker build --pull --target app -t "$basis:$fassung" -t "$basis:latest" .
+          docker build --target satz -t "$basis-satz:$fassung" -t "$basis-satz:latest" .
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push --all-tags "$basis-satz"
+          docker push --all-tags "$basis"
+
+  apk:
+    needs: pruefen
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 26 }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci && npm ci --prefix app
+      - run: npm run android
+        working-directory: app
+      - name: APK bauen und unterschreiben
+        working-directory: app/android
+        env:
+          SCHLUESSEL: ${{ secrets.LAKRITZEL_KEYSTORE_BASE64 }}
+          LAKRITZEL_KEYSTORE_PASSWORT: ${{ secrets.LAKRITZEL_KEYSTORE_PASSWORT }}
+          LAKRITZEL_KEYSTORE: ${{ runner.temp }}/lakritzel.p12
+        run: |
+          echo "$SCHLUESSEL" | base64 -d > "$LAKRITZEL_KEYSTORE"
+          ./gradlew assembleRelease
+          rm "$LAKRITZEL_KEYSTORE"
+          mv app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/lakritzel-${GITHUB_REF_NAME#v}.apk"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$RUNNER_TEMP"/lakritzel-*.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apk
+          path: ${{ runner.temp }}/lakritzel-*.apk
+          if-no-files-found: error
+
+  release:
+    needs: [images, apk]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: apk, path: apk }
+      - name: Release anlegen
+        run: |
+          # Der Abschnitt dieser Fassung aus CHANGELOG.md
+          awk -v f="## ${GITHUB_REF_NAME#v}" '/^## /{an=($0==f || index($0, f" ")==1);next} an' CHANGELOG.md > text.md
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" apk/*.apk --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" apk/*.apk --verify-tag --title "Lakritzel ${GITHUB_REF_NAME#v}" --notes-file text.md
+          fi

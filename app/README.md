@@ -24,7 +24,7 @@ Android 14 oder neuer.
 
 ## Bauen
 
-Node ab 24, Java 21 und das Android-SDK (Plattform 37).
+Node 26, Java 21 und das Android-SDK (Plattform 37).
 
 ```bash
 npm ci                                   # im Hauptordner
@@ -33,7 +33,15 @@ npm run android                          # Oberfläche bauen und ins Android-Pro
 cd android && ./gradlew assembleProbe    # app/build/outputs/apk/probe/app-probe.apk
 ```
 
-`probe` ist die Testfassung: eigene App „Lakritzel Test“, unterschrieben mit dem öffentlichen `test.keystore`. Für `assembleRelease` gehört ein eigener Schlüssel in `LAKRITZEL_KEYSTORE` und `LAKRITZEL_KEYSTORE_PASSWORT` (Alias `lakritzel`). Der kommt nie ins Repo und braucht eine Sicherung: Ohne ihn lässt sich die App nicht mehr aktualisieren.
+`probe` ist nur zum Entwickeln: eine eigene App „Lakritzel Test“, unterschrieben mit dem öffentlichen `test.keystore`.
+
+Die echte App baut GitHub bei jedem Versions-Tag, siehe [VEROEFFENTLICHEN.md](../VEROEFFENTLICHEN.md). Am eigenen Rechner geht es mit dem Schlüssel in `LAKRITZEL_KEYSTORE` (Pfad) und `LAKRITZEL_KEYSTORE_PASSWORT`:
+
+```bash
+./gradlew assembleRelease                # app/build/outputs/apk/release/app-release.apk
+```
+
+Server und App tragen dieselbe Nummer, sie steht nur in der `package.json` im Hauptordner.
 
 ## Testen
 

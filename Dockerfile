@@ -12,6 +12,7 @@ RUN ADMIN_PASSWORD_HASH='$2b$12$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 # Satzdienst: Pandoc, LaTeX und Chromium für Mermaid-Diagramme, sonst nichts. Läuft ohne Netz und ohne Zugangsdaten.
 FROM node:26-trixie-slim AS satz
+LABEL org.opencontainers.image.source=https://github.com/s4msy/lakritzel org.opencontainers.image.licenses=AGPL-3.0-or-later
 RUN apt-get update && apt-get install -y --no-install-recommends \
       tini pandoc latexmk lmodern \
       texlive-luatex texlive-latex-recommended texlive-latex-extra \
@@ -19,7 +20,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       chromium-headless-shell fonts-dejavu-core fonts-noto-color-emoji \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /satz
-COPY satz/ ./
+COPY satz/ LICENSE ./
 COPY --from=builder /diagramme/ ./material/
 # Schriftverzeichnis von LuaTeX schon jetzt anlegen, sonst dauert jedes PDF sehr lange.
 # Es gehört root und ist im Betrieb nur lesbar.
@@ -38,12 +39,14 @@ ENTRYPOINT ["tini", "--"]
 CMD ["node", "server.ts"]
 
 FROM node:26-trixie-slim AS app
+LABEL org.opencontainers.image.source=https://github.com/s4msy/lakritzel org.opencontainers.image.licenses=AGPL-3.0-or-later
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git tini \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=builder /app/build ./build
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./
+COPY LICENSE ./
 COPY vorlagen/ ./vorlagen/
 COPY schriften/ ./schriften/
 RUN mkdir -p /data /run/satz && chown node:node /data /run/satz

@@ -8,7 +8,10 @@ x-protokoll: &protokoll
     max-file: "3"
 
 services:
+  # `docker compose pull` holt die fertigen Images, `docker compose up -d --build` baut sie aus diesem Ordner selbst.
+  # Beide Dienste gehören zusammen und brauchen immer dieselbe Fassung.
   lakritzel:
+    image: ghcr.io/s4msy/lakritzel:${LAKRITZEL_VERSION:-latest}
     build:
       context: .
       target: app
@@ -37,6 +40,7 @@ services:
   # Führt Pandoc, LaTeX und Chromium (Mermaid) aus. TeX darf alles lesen, was es sieht, deshalb sieht es hier nichts:
   # kein Netz, keine .env, keine Notizen. Bitte nichts davon ergänzen.
   satz:
+    image: ghcr.io/s4msy/lakritzel-satz:${LAKRITZEL_VERSION:-latest}
     build:
       context: .
       target: satz

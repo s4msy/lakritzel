@@ -2,8 +2,8 @@ apply plugin: 'com.android.application'
 
 import groovy.json.JsonSlurper
 
-// Die Fassung steht nur in app/package.json. 1.2.3 wird zu 10203.
-def fassung = new JsonSlurper().parse(file('../../package.json')).version
+// Server und App tragen dieselbe Fassung, sie steht nur in der package.json im Hauptordner. 1.2.3 wird zu 10203.
+def fassung = new JsonSlurper().parse(file('../../../package.json')).version
 def teile = fassung.tokenize('.')*.toInteger()
 
 android {
@@ -20,8 +20,7 @@ android {
     }
 
     signingConfigs {
-        // Nur für Testfassungen und deshalb kein Geheimnis. Alle Testfassungen brauchen denselben Schlüssel,
-        // sonst verweigert Android das Update. Für echte Veröffentlichungen siehe app/README.md.
+        // Nur zum Entwickeln und deshalb kein Geheimnis. Der echte Schlüssel kommt nie ins Repo, siehe VEROEFFENTLICHEN.md.
         test {
             storeFile = file('../test.keystore')
             storePassword = 'lakritzel'
@@ -44,7 +43,7 @@ android {
             minifyEnabled = false
             signingConfig = signingConfigs.findByName('release')
         }
-        /** Wie `release`, installiert sich aber als eigene App „Lakritzel Test“ daneben. */
+        /** Nur zum Entwickeln: wie `release`, aber ohne eigenen Schlüssel und als eigene App „Lakritzel Test“ daneben. */
         probe {
             initWith release
             matchingFallbacks = ['release']
