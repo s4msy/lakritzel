@@ -392,6 +392,11 @@ export const api = {
 		console.warn(meldung);
 		return {};
 	},
+	ordnerLesen: async () => {
+		const { zu } = await ruf<{ zu: string[] | null }>('ordner');
+		return zu && { zu, geraet: '' };
+	},
+	ordnerMerken: ({ zu }) => ruf('ordnerMerken', { zu }),
 	// Ohne Netz gilt das zuletzt geholte.
 	adressbuch: () => buchRuf('GET', '', undefined, (d) => d).catch(lokalesBuch),
 	absenderSpeichern: (absender) => buchRuf('PUT', '', absender, (d) => ({ ...d, absender: Object.values(absender).some(Boolean) ? absender : null })),

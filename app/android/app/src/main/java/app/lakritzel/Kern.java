@@ -3,6 +3,7 @@ package app.lakritzel;
 import android.content.Context;
 import app.lakritzel.kern.Ablage;
 import app.lakritzel.kern.Eingang;
+import app.lakritzel.kern.Ordnerstand;
 import app.lakritzel.kern.Rufe;
 import app.lakritzel.kern.Server;
 import java.io.IOException;
@@ -21,7 +22,7 @@ final class Kern {
         if (ablage == null) {
             Path heim = kontext.getApplicationContext().getFilesDir().toPath();
             ablage = new Ablage(heim.resolve("notizen"), new Geraetetresor(heim.resolve("token")), false);
-            rufe = new Rufe(ablage, eingang(kontext), server(kontext));
+            rufe = new Rufe(ablage, eingang(kontext), server(kontext), new Ordnerstand(heim.resolve("zugeklappt.json")));
         }
         return ablage;
     }

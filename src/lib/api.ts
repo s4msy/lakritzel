@@ -4,7 +4,7 @@ import type {
 import { alsUrl } from './pfade.ts';
 import type { Folie } from './folien.ts';
 import type {
-	Absender, Adressbuch, Adresse, Altfassung, Bescheid, ExportStatus, Fassung, Freigabe, Gastnotiz, GastSync, GastSyncErgebnis, Recht, Serverstand, SpeicherErgebnis, Vorlage, Vorschlag
+	Absender, Adressbuch, Adresse, Altfassung, Bescheid, ExportStatus, Fassung, Freigabe, Gastnotiz, GastSync, GastSyncErgebnis, Klappstand, Recht, Serverstand, SpeicherErgebnis, Vorlage, Vorschlag
 } from './typen.ts';
 
 export class ApiFehler extends Error {
@@ -104,6 +104,9 @@ export const api = {
 	exportStatus: (pfad: string) => ruf<ExportStatus>(`/api/export/${alsUrl(pfad)}`),
 	exportUrl: (pfad: string, format: 'pdf' | 'tex') => `/api/export/${alsUrl(pfad)}?format=${format}`,
 	exportBauen: (pfad: string, format: 'pdf' | 'tex') => ruf<void>(`/api/export/${alsUrl(pfad)}?format=${format}`, 'GET', undefined, { datei: true }),
+	/** Zugeklappte Ordner der Notizliste. `null`: noch nie gemerkt */
+	ordnerLesen: async () => (await ruf<{ stand: Klappstand | null }>('/api/folders', 'GET', undefined, { frist: 8_000 })).stand,
+	ordnerMerken: (k: Klappstand) => ruf<object>('/api/folders', 'PUT', k, { keepalive: true, frist: 8_000 }),
 	adressbuch: () => ruf<Adressbuch>('/api/addresses', 'GET', undefined, { frist: 8_000 }),
 	absenderSpeichern: (a: Absender) => ruf<Adressbuch>('/api/addresses', 'PUT', a),
 	schriftMerken: (schrift: string | null) => ruf<Adressbuch>('/api/addresses', 'PATCH', { schrift }),

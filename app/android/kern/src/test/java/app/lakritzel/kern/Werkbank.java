@@ -29,7 +29,7 @@ public final class Werkbank {
         Tresor tresor = imKlartext(daten.resolve("token"));
         Ablage ablage = new Ablage(daten.resolve("notizen"), tresor, true);
         Eingang eingang = new Eingang(daten.resolve("eingang"));
-        Rufe rufe = new Rufe(ablage, eingang, server);
+        Rufe rufe = new Rufe(ablage, eingang, server, new Ordnerstand(daten.resolve("zugeklappt.json")));
         HttpServer s = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
         s.setExecutor(Executors.newCachedThreadPool());
         s.createContext("/kern/", x -> {

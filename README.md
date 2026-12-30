@@ -67,7 +67,7 @@ fontsize: 12pt
 | Beides | Markdown links, Kritzeln rechts. Beide Seiten sind bearbeitbar und folgen einander. |
 | Markdown | Nur der Quelltext |
 
-Teilen, Umbenennen (Stift) und Löschen (Mülleimer) stehen in der Notizliste neben jeder Notiz, mit der Maus erscheinen sie beim Überfahren. Zu lange Namen laufen dabei durch, am Handy schiebst du sie mit dem Finger zur Seite. Ordner lassen sich dort mit einem Klick auf ihren Namen auf- und zuklappen, das merkt sich jedes Gerät für sich. Beim Öffnen einer Notiz klappt ihr Ordner auf, beim Suchen erscheinen alle Treffer. Am Handy stecken Präsentieren, Vorlage, PDF und TeX im Menü ⋮ oben rechts.
+Teilen, Umbenennen (Stift) und Löschen (Mülleimer) stehen in der Notizliste neben jeder Notiz, mit der Maus erscheinen sie beim Überfahren. Zu lange Namen laufen dabei durch, am Handy schiebst du sie mit dem Finger zur Seite. Ordner lassen sich dort mit einem Klick auf ihren Namen auf- und zuklappen, so bleibt es bis zum nächsten Klick, auch nach dem Schließen und Abmelden. Jedes Gerät merkt sich seinen eigenen Stand. Beim Öffnen einer Notiz klappt ihr Ordner auf, solange sie offen ist, beim Suchen erscheinen alle Treffer. Am Handy stecken Präsentieren, Vorlage, PDF und TeX im Menü ⋮ oben rechts.
 
 Das Suchfeld über der Liste findet Notizen am Namen und am Inhalt. Mehrere Wörter müssen alle vorkommen, egal wo, in Anführungszeichen zählt die genaue Wortfolge: `"neue Heizung"`. Groß- und Kleinschreibung ist egal, Markdown-Zeichen stören nicht. Unter „Im Text“ führt jede Stelle direkt dorthin, die Treffer sind in der Notiz markiert, bis du weiterschreibst oder das Suchfeld leerst. Gesucht wird auf dem Gerät, also auch ohne Netz und in Text, der noch nicht auf dem Server ist.
 

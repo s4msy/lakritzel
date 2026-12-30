@@ -15,11 +15,13 @@ public final class Rufe {
     private final Ablage ablage;
     private final Eingang eingang;
     private final Server server;
+    private final Ordnerstand ordner;
 
-    public Rufe(Ablage ablage, Eingang eingang, Server server) {
+    public Rufe(Ablage ablage, Eingang eingang, Server server, Ordnerstand ordner) {
         this.ablage = ablage;
         this.eingang = eingang;
         this.server = server;
+        this.ordner = ordner;
     }
 
     private static String text(JSONObject d, String name) {
@@ -81,12 +83,15 @@ public final class Rufe {
                 ablage.trennen();
                 eingang.leeren();
                 server.trennen();
+                ordner.leeren();
             }
             case "serverVerbinden" -> server.verbinden(text(d, "code"));
             case "serverTrennen" -> server.trennen();
             case "server" -> aus = server.json(text(d, "methode"), text(d, "pfad"), d.isNull("daten") ? null : d.get("daten").toString());
             case "geteilt" -> aus.put("sendungen", eingang.liste());
             case "erledigt" -> eingang.erledigt(liste(d, "ids"));
+            case "ordner" -> aus.put("zu", oderNull(ordner.lesen()));
+            case "ordnerMerken" -> ordner.merken(d.getJSONArray("zu"));
             case "ungesendet" -> aus.put("ungesendet", ablage.ungesendet());
             case "verzeichnis" -> aus.put("hashes", new JSONObject(ablage.verzeichnis()));
             case "lesen" -> aus = fassung(ablage.lesen(text(d, "pfad")));

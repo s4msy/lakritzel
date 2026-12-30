@@ -18,6 +18,12 @@ export interface Serverstand extends SyncStatus {
 	geteilt: Record<string, number>;
 }
 
+/** Zugeklappte Ordner der Notizliste und welcher Browser sie zuletzt gemerkt hat */
+export interface Klappstand {
+	zu: string[];
+	geraet: string;
+}
+
 export interface Fassung {
 	inhalt: string;
 	hash: string;

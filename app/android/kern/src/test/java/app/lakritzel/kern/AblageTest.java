@@ -350,6 +350,19 @@ class AblageTest {
         einrichtenNochmal();
     }
 
+    @Test
+    void zugeklappteOrdnerBleiben() throws Exception {
+        Path datei = temp.resolve("zugeklappt.json");
+        assertNull(new Ordnerstand(datei).lesen());
+        new Ordnerstand(datei).merken(new org.json.JSONArray("['Schule/Mathe', 'Übung']"));
+        new Ordnerstand(datei).merken(new org.json.JSONArray("['Übung']"));
+        assertEquals("[\"Übung\"]", new Ordnerstand(datei).lesen().toString());
+        Files.write(datei, new byte[0]);
+        assertNull(new Ordnerstand(datei).lesen());
+        new Ordnerstand(datei).leeren();
+        assertFalse(Files.exists(datei));
+    }
+
     void einrichtenNochmal() throws Exception {
         a.einrichten(server.adresse(), Gitserver.TOKEN, s -> {});
         assertEquals(2, a.verzeichnis().size());

@@ -11,6 +11,7 @@
 	import Fundliste from '#lib/components/Fundliste.svelte';
 	import Neu from '#lib/components/Neu.svelte';
 	import Laufname from '#lib/components/Laufname.svelte';
+	import { Klappordner } from '#lib/klappen.svelte.ts';
 	import Schreibflaeche from '#lib/components/Schreibflaeche.svelte';
 	import Symbol, { type Symbolname } from '#lib/components/Symbol.svelte';
 	import Teilen from '#lib/components/Teilen.svelte';
@@ -43,15 +44,6 @@
 		return a as Ansicht;
 	}
 
-	function gemerkteOrdner(): string[] {
-		try {
-			const o: unknown = JSON.parse(localStorage.getItem('zugeklappt') ?? '[]');
-			return Array.isArray(o) ? o.filter((p) => typeof p === 'string') : [];
-		} catch {
-			return [];
-		}
-	}
-
 	const STARTBILD = 'startbild';
 
 	/** Die Liste vom letzten Mal steht beim Öffnen sofort da, noch bevor der Speicher antwortet. */
@@ -68,8 +60,7 @@
 	const startbild = gemerkteListe();
 	let liste = $state<string[]>(startbild.namen);
 	let filter = $state('');
-	/** Zugeklappte Ordner der Notizliste, je Gerät gemerkt */
-	let zugeklappt = $state<string[]>(gemerkteOrdner());
+	const klappordner = new Klappordner(umgebung.app);
 	let pfad = $state<string | null>(null);
 	let text = $state('');
 	/** Stand des Textes im Lager auf diesem Gerät */
@@ -371,22 +362,14 @@
 
 	/* ---------- Ordner der Notizliste ---------- */
 
-	function klappen(ordner: string) {
-		const vorhanden = new Set(liste.flatMap(ordnerVon));
-		const neu = zugeklappt.includes(ordner) ? zugeklappt.filter((o) => o !== ordner) : [...zugeklappt, ordner];
-		// Ordner, die es nicht mehr gibt, braucht sich niemand zu merken.
-		zugeklappt = neu.filter((o) => vorhanden.has(o));
-		localStorage.setItem('zugeklappt', JSON.stringify(zugeklappt));
-	}
+	const anfangs = page.url.searchParams.get('notiz');
+	let gewechselt = false;
 
-	// Eine geöffnete Notiz soll in der Liste zu sehen sein. Danach darf ihr Ordner wieder zu.
+	// Eine geöffnete Notiz soll in der Liste zu sehen sein. Nur beim Start bleibt alles, wie es zuletzt war.
 	$effect(() => {
-		const eltern = pfad === null ? [] : ordnerVon(pfad);
-		untrack(() => {
-			if (!eltern.some((o) => zugeklappt.includes(o))) return;
-			zugeklappt = zugeklappt.filter((o) => !eltern.includes(o));
-			localStorage.setItem('zugeklappt', JSON.stringify(zugeklappt));
-		});
+		const p = pfad;
+		if (p !== null && p !== anfangs) gewechselt = true;
+		untrack(() => klappordner.zeigen(gewechselt ? p : null));
 	});
 
 	/* ---------- Suche im Text der Notizen ---------- */
@@ -606,6 +589,7 @@
 		farbe();
 		dunkles.addEventListener('change', farbe);
 		ersterBlick = ersteAnzeige().catch(melde);
+		void klappordner.laden();
 		void lager.offene().then((o) => (offene = o));
 		const taub = lager.hoeren((n) => void beiNachricht(n));
 		// Geteilt, aber noch nicht abgelegt, etwa weil erst eine Anmeldung nötig war
@@ -862,7 +846,8 @@
 		await eingang.leeren().catch(() => {});
 		for (const k of ['ablegen', 'ablegen-art']) localStorage.removeItem(k);
 		durchgesehen = false;
-		for (const k of ['zugeklappt', STARTBILD]) localStorage.removeItem(k);
+		localStorage.removeItem(STARTBILD);
+		Klappordner.vergessen();
 		buch.vergessen();
 		await globalThis.caches?.delete(BILDLAGER);
 		formular.submit();
@@ -902,9 +887,9 @@
 	{/if}
 	{#each o.unter as u (u.pfad)}
 		<!-- Beim Suchen sind alle Treffer zu sehen, egal was zugeklappt ist. -->
-		{const offen = $derived(!!suche.length || !zugeklappt.includes(u.pfad))}
+		{const offen = $derived(!!suche.length || klappordner.offen(u.pfad))}
 		<h2 class={{ aktiv: !offen && pfad?.startsWith(`${u.pfad}/`) }}>
-			<button aria-expanded={offen} disabled={!!suche.length} onclick={() => klappen(u.pfad)}><Symbol name="klappen" /><Laufname text={u.name} /></button>
+			<button aria-expanded={offen} disabled={!!suche.length} onclick={() => klappordner.klappen(u.pfad, vollstaendig ? liste : null)}><Symbol name="klappen" /><Laufname text={u.name} /></button>
 		</h2>
 		{#if offen}<div class="unter">{@render inhalt(u)}</div>{/if}
 	{/each}

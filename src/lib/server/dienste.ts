@@ -6,6 +6,7 @@ import { Adressbuchablage } from './adressbuch.ts';
 import { Ablage } from './ablage.ts';
 import { Exporter } from './export.ts';
 import { Freigaben } from './freigaben.ts';
+import { Ordnerstand } from './ordnerstand.ts';
 import { Vorlagen } from './vorlagen.ts';
 import { Zugang } from './zugang.ts';
 import type { Serverstand } from '#lib/typen.ts';
@@ -29,6 +30,8 @@ export const exporter = new Exporter(ablage, vorlagen, path.join(daten, 'export'
 export const freigaben = new Freigaben(path.join(daten, 'freigaben'), ablage);
 
 export const adressbuch = new Adressbuchablage(path.join(daten, 'adressbuch'));
+
+export const ordnerstand = new Ordnerstand(path.join(daten, 'ansicht'));
 
 export const zugang = new Zugang(path.join(daten, 'anmeldung'));
 
